@@ -62,10 +62,10 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
+    "@prisma/config@7.10.1": {
+      "effect": "3.22.1"
+    },
     "prisma": {
-      "@prisma/config": {
-        "deepmerge-ts": "^8.0.2"
-      },
       "mysql2": "^3.24.4"
     },
     "next-auth": {

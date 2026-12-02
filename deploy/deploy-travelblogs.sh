@@ -134,8 +134,14 @@ npx prisma migrate deploy
 echo "==> Removing previous build output"
 rm -rf .next
 
+# The build must never wait for input. When the installed Next version has a
+# known vulnerability, `next build` now shows an interactive "Upgrade now /
+# Skip" menu. The service is stopped at this point, so the site would stay dark
+# until someone pressed a key - and "Upgrade now" would rewrite package.json and
+# package-lock.json on the server, leaving the dirty tree the pre-flight above
+# refuses on the next deploy. CI=1 only for this one command, stdin closed.
 echo "==> Building app"
-npm run build
+CI=1 npm run build </dev/null
 
 # --- Normal start from here -------------------------------------------------
 trap - ERR

@@ -73,8 +73,13 @@ require('sharp')({ create: { width: 8, height: 8, channels: 3, background: '#000
 echo "==> prisma migrate deploy"
 npx prisma migrate deploy
 
-echo "==> npm run build"
-npm run build
+# CI=1 and stdin from /dev/null keep the build non-interactive. When the installed
+# Next version has a known vulnerability, `next build` now stops at an interactive
+# "Upgrade now / Skip" prompt. With the service stopped, the deploy would hang until
+# someone pressed a key -- and "Upgrade now" would rewrite package.json and the
+# lockfile on the server. CI=1 is set for this one command only, not exported.
+echo "==> npm run build (non-interactive)"
+CI=1 npm run build </dev/null
 
 echo
 echo "Build complete. Now:"

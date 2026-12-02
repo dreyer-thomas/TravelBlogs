@@ -98,9 +98,30 @@ steps by hand, they are:
    `node_modules`.
 6. `npx prisma migrate deploy` — nothing else applies migrations (not the build, not
    `npm start`). It only applies pending ones, so it is harmless on a deploy without any.
-7. `npm run build`
+7. `CI=1 npm run build </dev/null` — `next build` shows an interactive "Upgrade now / Skip"
+   menu when the installed Next version has a known vulnerability. With the service stopped
+   that hangs the deploy, and "Upgrade now" would rewrite `package.json` and the lockfile on the
+   server. `CI=1` and a closed stdin keep it non-interactive; both scripts do this.
 8. Start the service — `sudo systemctl start TravelBlogs` — then confirm it is active and serving:
    `sudo journalctl -u TravelBlogs -f`
+
+#### Server copy of the full deploy script
+
+`deploy/deploy-travelblogs.sh` (repo root) is the reviewable copy of the full deploy script
+(backup, pull, install, migrate, build, start, session-gate check). The server runs its **own
+copy** at `/usr/local/bin/deploy-travelblogs.sh`, so a `git pull` does not update it. Whenever the
+repo copy changes, install it on the server **before** the next deploy, otherwise the old one
+runs:
+
+```bash
+cd /home/app/apps/TravelBlogs && git pull --ff-only origin main
+diff -u /usr/local/bin/deploy-travelblogs.sh deploy/deploy-travelblogs.sh
+sudo install -m 0755 -o root -g root deploy/deploy-travelblogs.sh /usr/local/bin/deploy-travelblogs.sh
+bash -n /usr/local/bin/deploy-travelblogs.sh
+```
+
+> **Pending (2026-12-02):** the repo copy is ahead of the server copy. It now runs the build
+> non-interactively (`CI=1 npm run build </dev/null`). Install it before the next deploy.
 
 Sanity checks worth running after any reinstall:
 
