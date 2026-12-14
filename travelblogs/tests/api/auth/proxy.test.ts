@@ -128,8 +128,10 @@ describe("middleware", () => {
   // or negative lookaheads. Pinning the list instead forces whoever changes it
   // to come back and re-check that /impressum and /datenschutz stay outside the
   // proxy.
-  it("keeps the legal pages outside the proxy matcher", () => {
+  it("matches / and /sign-in but keeps the legal pages outside the proxy matcher", () => {
     expect(config.matcher).toEqual([
+      "/",
+      "/sign-in",
       "/trips/:path*",
       "/entries/:path*",
       "/account/:path*",
@@ -160,7 +162,7 @@ describe("middleware", () => {
     );
   });
 
-  // Story 18.2: the account-link pages sit outside the matcher (like /sign-in), but are pinned public
+  // Story 18.2: the account-link pages sit outside the matcher, but are pinned public
   // in case it is ever widened; the APIs are matched, so they must pass for anonymous and must-change users.
   it.each([
     "/forgot-password",
@@ -192,5 +194,81 @@ describe("middleware", () => {
     expect(normalizeLocation(response?.headers.get("location") ?? null)).toBe(
       "/sign-in?callbackUrl=%2Ftrips%3Fsource%3Dshare",
     );
+  });
+
+  // Signed-in visitors of the root or the bare sign-in form skip the form; without this the site
+  // looks signed out on every visit although the session cookie is valid.
+  describe("signed-in visitors of / and /sign-in", () => {
+    const expectRedirect = (response: Response | undefined, expected: string) => {
+      const location = response?.headers.get("location") ?? null;
+      expect(location).not.toBeNull();
+      expect(new URL(location as string).origin).toBe("http://localhost");
+      expect(normalizeLocation(location)).toBe(expected);
+      expect(response?.headers.get("cache-control")).toBe("private, no-store");
+    };
+
+    const expectPassThrough = (response: Response | undefined) => {
+      expect(response?.headers.get("x-middleware-next")).toBe("1");
+      expect(response?.headers.get("location")).toBeNull();
+    };
+
+    it.each(["/", "/sign-in", "/?callbackUrl=%2Ftrips%2Fabc", "/?callbackUrl=https%3A%2F%2Fevil.com"])(
+      "redirects %s to /trips",
+      async (path) => {
+        getToken.mockResolvedValue({ sub: "creator" });
+        expectRedirect(await middleware(makeRequest(path)), "/trips");
+      },
+    );
+
+    it.each(["/", "/sign-in"])("redirects HEAD %s to /trips", async (path) => {
+      getToken.mockResolvedValue({ sub: "creator" });
+      const response = await middleware(
+        new NextRequest(new Request(`http://localhost${path}`, { method: "HEAD" })),
+      );
+      expectRedirect(response, "/trips");
+    });
+
+    // Pages send inactive accounts to /sign-in?callbackUrl=…, and the invitation and reset flows land
+    // on /sign-in?… so another person can sign in: these must show the form, never loop or bounce.
+    it.each([
+      "/sign-in?callbackUrl=%2Ftrips%2Fabc",
+      "/sign-in?callbackUrl=%2Fsign-in",
+      "/sign-in?passwordReset=1",
+      "/sign-in?invitationAccepted=1",
+      "/sign-in?error=ACCOUNT_INACTIVE",
+      "/sign-in?utm_source=mail",
+    ])("shows the form to a signed-in visitor of %s", async (path) => {
+      getToken.mockResolvedValue({ sub: "creator" });
+      expectPassThrough(await middleware(makeRequest(path)));
+    });
+
+    it.each(["/", "/sign-in"])(
+      "sends a must-change user from %s to the password page",
+      async (path) => {
+        getToken.mockResolvedValue({ sub: "viewer", mustChangePassword: true });
+        expectRedirect(await middleware(makeRequest(path)), "/account/password");
+      },
+    );
+
+    it("lets a must-change user reach /sign-in with a callbackUrl", async () => {
+      getToken.mockResolvedValue({ sub: "viewer", mustChangePassword: true });
+      expectPassThrough(await middleware(makeRequest("/sign-in?callbackUrl=%2Ftrips")));
+    });
+
+    it.each(["/", "/sign-in", "/sign-in?passwordReset=1", "/sign-in?invitationAccepted=1"])(
+      "lets an anonymous visitor reach %s",
+      async (path) => {
+        getToken.mockResolvedValue(null);
+        expectPassThrough(await middleware(makeRequest(path)));
+      },
+    );
+
+    it.each(["/", "/sign-in"])("does not redirect POST %s", async (path) => {
+      getToken.mockResolvedValue({ sub: "creator" });
+      const response = await middleware(
+        new NextRequest(new Request(`http://localhost${path}`, { method: "POST" })),
+      );
+      expectPassThrough(response);
+    });
   });
 });

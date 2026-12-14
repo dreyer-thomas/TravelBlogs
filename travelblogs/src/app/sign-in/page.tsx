@@ -4,30 +4,18 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { toRelative } from "../../utils/relative-url";
 import { useTranslation } from "../../utils/use-translation";
 
-const toRelative = (url: string | null) => {
-  if (!url) {
+/** A post-sign-in target; one that leads back to this form would look like a failed sign-in. */
+const toTarget = (url: string | null | undefined) => {
+  const relative = toRelative(url);
+  if (!relative) {
     return null;
   }
-
-  const trimmed = url.trim();
-  if (!trimmed || trimmed.startsWith("//")) {
-    return null;
-  }
-
-  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
-  if (hasScheme && !/^https?:/i.test(trimmed)) {
-    return null;
-  }
-
-  try {
-    const parsed = new URL(trimmed, "http://localhost");
-    const relative = `${parsed.pathname}${parsed.search}${parsed.hash}`;
-    return relative.startsWith("/") ? relative : `/${relative}`;
-  } catch (_error) {
-    return null;
-  }
+  return new URL(relative, "http://localhost").pathname === "/sign-in"
+    ? "/trips"
+    : relative;
 };
 
 const SignInContent = () => {
@@ -36,7 +24,7 @@ const SignInContent = () => {
   const [submitting, setSubmitting] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = toRelative(searchParams.get("callbackUrl")) ?? "/trips";
+  const callbackUrl = toTarget(searchParams.get("callbackUrl")) ?? "/trips";
   const authError = searchParams.get("error");
   const formatAuthError = (code?: string | null) => {
     switch (code) {
@@ -89,7 +77,7 @@ const SignInContent = () => {
       return;
     }
 
-    const targetUrl = toRelative(result.url) ?? callbackUrl;
+    const targetUrl = toTarget(result.url) ?? callbackUrl;
     router.push(targetUrl);
   };
 

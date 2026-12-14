@@ -104,3 +104,6 @@
 ## Deferred from: code review of 18-4-notify-users-when-added-to-a-trip (2026-11-11)
 
 - **Concurrent invite race returns 500.** Two concurrent `POST /api/trips/[id]/viewers` for the same trip and user (a double click, two admin tabs) both miss `findUnique`. The second `tripAccess.create` then hits the `tripId_userId` unique constraint (P2002), and the route answers 500 "Unable to invite viewer" instead of 200 with the existing row. This predates 18.4. Fix: catch P2002, re-read the row and return 200 (only the winning request sends the mail).
+- source_spec: `_bmad-output/implementation-artifacts/spec-fix-signed-in-root-redirect.md`
+  summary: A deleted or deactivated user whose JWT is still valid gets an empty or broken /trips page instead of being signed out and sent to the sign-in form.
+  evidence: /trips (src/app/trips/page.tsx) only checks session.user.id, and ensureActiveAccount treats a missing user row as active (`undefined !== false`); the proxy and root redirect trust the JWT alone. Pre-existing, surfaced by the review of the root-redirect fix.

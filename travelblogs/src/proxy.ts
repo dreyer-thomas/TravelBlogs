@@ -94,6 +94,17 @@ const buildRelativeRedirect = (pathname: string, request: NextRequest) => {
   return NextResponse.redirect(absoluteRedirectUrl);
 };
 
+/**
+ * A signed-in visitor here only ever wants the app: the site root (any query) or the bare sign-in
+ * form. `/sign-in?…` stays reachable on purpose: pages send inactive accounts there with a
+ * callbackUrl (following it would loop), and the invitation/reset flows land there so another
+ * person can sign in on a shared browser.
+ */
+const isSignedInEntry = (request: NextRequest) => {
+  const { pathname, search } = request.nextUrl;
+  return pathname === "/" || (pathname === "/sign-in" && search === "");
+};
+
 const isAllowedMustChangeApi = (pathname: string) => {
   if (pathname.startsWith("/api/auth")) {
     return true;
@@ -117,6 +128,7 @@ const isAllowedMustChangeApi = (pathname: string) => {
  * Next.js proxy function that handles authentication and route protection.
  *
  * This proxy:
+ * - Sends signed-in visitors of / and the bare /sign-in to /trips (or /account/password)
  * - Redirects users with mustChangePassword flag to /account/password
  * - Protects authenticated routes (trips, entries, account pages)
  * - Allows public access to shared trip views
@@ -129,6 +141,21 @@ export const proxy = async (request: NextRequest) => {
   const { pathname } = request.nextUrl;
 
   const token = (await getToken({ req: request })) as AuthToken | null;
+
+  // Without this a signed-in user who opens the site root sees the sign-in form and believes the
+  // login was not saved. Page loads only; fixed targets, never the callbackUrl.
+  if (
+    token &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    isSignedInEntry(request)
+  ) {
+    const target = token.mustChangePassword ? "/account/password" : "/trips";
+    const response = NextResponse.redirect(new URL(target, request.nextUrl.origin));
+    // Per-user answer for a public URL: no shared cache may store it.
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
+
   if (token?.mustChangePassword) {
     if (
       pathname !== "/account/password" &&
@@ -153,6 +180,8 @@ export const proxy = async (request: NextRequest) => {
 
 export const config = {
   matcher: [
+    "/",
+    "/sign-in",
     "/trips/:path*",
     "/entries/:path*",
     "/account/:path*",

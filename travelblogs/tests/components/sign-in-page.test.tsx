@@ -168,6 +168,33 @@ describe("SignInPage", () => {
     expect(push).toHaveBeenCalledWith("/trips");
   });
 
+  it("does not send a signed-in user back to the sign-in form", async () => {
+    searchValue = "/sign-in?callbackUrl=%2Fsign-in";
+    signIn.mockResolvedValue({
+      error: null,
+      url: "http://localhost/sign-in?callbackUrl=%2Fsign-in",
+    });
+
+    renderWithLocale(<SignInPage />);
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "Password123!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    expect(signIn).toHaveBeenCalledWith("credentials", {
+      redirect: false,
+      email: "user@example.com",
+      password: "Password123!",
+      callbackUrl: "/trips",
+    });
+    await screen.findByRole("button", { name: "Signing in..." });
+    expect(push).toHaveBeenCalledWith("/trips");
+  });
+
   it("falls back when callbackUrl uses a non-http scheme", async () => {
     searchValue = "mailto:user@example.com";
     signIn.mockResolvedValue({
