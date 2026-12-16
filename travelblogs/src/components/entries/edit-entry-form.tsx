@@ -560,11 +560,10 @@ const EditEntryForm = ({
     if (getMediaTypeFromUrl(url) !== "image") {
       return;
     }
-    const entryMediaId = entryMediaIdByUrl.get(url);
-    if (!entryMediaId) {
-      // URL not found in existing media - skip insertion
-      return;
-    }
+    // Freshly uploaded media has no EntryMedia row yet: use the URL as a
+    // placeholder id. handleSubmit swaps it for the real id after saving
+    // (replaceEntryImageIds), the same way the create form does.
+    const entryMediaId = entryMediaIdByUrl.get(url) ?? url;
     insertEntryImage(editor, entryMediaId, url, t("entries.entryPhoto"));
   };
 

@@ -413,6 +413,50 @@ describe("EditEntryForm", () => {
     );
   });
 
+  it("inserts a freshly uploaded image inline before the entry is saved", async () => {
+    const uploadEntryMediaBatchMock = vi.mocked(uploadEntryMediaBatch);
+    uploadEntryMediaBatchMock.mockImplementation(async (files, options) => ({
+      uploads: [
+        {
+          fileId: options?.getFileId?.(files[0]) ?? files[0].name,
+          fileName: files[0].name,
+          url: "/uploads/fresh.jpg",
+          mediaType: "image",
+        },
+      ],
+      failures: [],
+    }));
+
+    renderWithLocale(
+      <EditEntryForm
+        tripId="trip-123"
+        entryId="entry-123"
+        initialEntryDate="2025-05-03T00:00:00.000Z"
+        initialTitle="Existing title"
+        initialText="Hello"
+        initialMediaUrls={[]}
+        initialMedia={[]}
+      />,
+    );
+
+    const input = screen.getByLabelText(/entry image library/i);
+    const file = new File(["photo"], "fresh.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    const insertButton = await screen.findByRole("button", {
+      name: /insert inline/i,
+    });
+    await waitFor(() => expect(insertButton).toBeEnabled());
+    fireEvent.click(insertButton);
+
+    expect(insertEntryImage).toHaveBeenCalledWith(
+      expect.anything(),
+      "/uploads/fresh.jpg",
+      "/uploads/fresh.jpg",
+      expect.any(String),
+    );
+  });
+
   it.skip("removes a library image from the gallery and inline text (deferred to Story 9.6)", async () => {
     const uploadEntryMediaBatchMock = vi.mocked(uploadEntryMediaBatch);
     uploadEntryMediaBatchMock.mockImplementation(async (files, options) => ({
