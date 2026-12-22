@@ -4,6 +4,7 @@ import { prisma } from "./db";
 import { isCreatorAccount } from "./account-token";
 import { describeSendFailure, sendEmail } from "./email";
 import { getTranslation } from "./i18n";
+import { buildAppUrl, fillMailTemplate, toHeaderValue } from "./mail-template";
 
 type TripAccessRecipient = {
   id: string;
@@ -25,17 +26,8 @@ export type TripAccessNoticeInput = {
  * The authenticated trip page a trip-access mail links to (Story 18.4) - never the share link. Null
  * when `NEXTAUTH_URL` is unset or not a valid URL, so no mail goes out with a broken link.
  */
-export const buildTripUrl = (tripId: string): string | null => {
-  const base = process.env.NEXTAUTH_URL?.trim();
-  if (!base) {
-    return null;
-  }
-  try {
-    return new URL(`/trips/${encodeURIComponent(tripId)}`, base).toString();
-  } catch {
-    return null;
-  }
-};
+export const buildTripUrl = (tripId: string): string | null =>
+  buildAppUrl(`/trips/${encodeURIComponent(tripId)}`);
 
 /**
  * No mail to the person who added themselves, to the trip's owner, or to the env-managed creator
@@ -50,13 +42,6 @@ export const shouldNotifyTripAccess = ({
   ownerId: string;
   recipient: { id: string; email: string };
 }) => recipient.id !== actorId && recipient.id !== ownerId && !isCreatorAccount(recipient);
-
-/**
- * One pass with a function replacement: `$&` in a typed name stays literal, and placeholder-looking
- * text inside a value is never expanded again.
- */
-const fillTemplate = (template: string, values: Record<string, string>) =>
-  template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => values[key] ?? match);
 
 /**
  * Builds and sends the trip-access mail. Throws when it could not be sent; `startTripAccessNotice`
@@ -95,14 +80,14 @@ export const sendTripAccessNotice = async (input: TripAccessNoticeInput): Promis
   // A header must never carry a line break.
   const subjectValues = {
     ...values,
-    actor: actorName.replace(/\s+/g, " ").trim(),
-    trip: input.tripTitle.replace(/\s+/g, " ").trim(),
+    actor: toHeaderValue(actorName),
+    trip: toHeaderValue(input.tripTitle),
   };
 
   await sendEmail({
     to: recipient.email,
-    subject: fillTemplate(getTranslation("email.tripAccess.subject", locale), subjectValues),
-    text: fillTemplate(getTranslation("email.tripAccess.body", locale), values),
+    subject: fillMailTemplate(getTranslation("email.tripAccess.subject", locale), subjectValues),
+    text: fillMailTemplate(getTranslation("email.tripAccess.body", locale), values),
   });
 };
 

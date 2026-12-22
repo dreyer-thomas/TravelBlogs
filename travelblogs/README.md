@@ -163,7 +163,8 @@ Lets Encrypt certificates expire every 90 days. Plan regular renewals and update
 
 ### Outgoing email
 
-TravelBlogs sends account mails (password reset, invitation, trip-access notice) over SMTP in
+TravelBlogs sends account mails (password reset, invitation, trip-access notice) and comment
+notices (new comment, reply) over SMTP in
 production. Any other `NODE_ENV` (development, test, staging, unset) never opens a connection: mail
 goes into an in-memory outbox instead, whatever SMTP variables are set.
 
@@ -231,6 +232,25 @@ release keep their admin-set temporary password. **Post-deploy check:** invite a
 `https://blogs.dreyer-travels.de`, confirm the mail arrives from `system@blogs.dreyer-travels.de` in
 the chosen language and that the list shows "Invitation pending", set a password through the link,
 sign in, and confirm the badge is gone.
+
+**Comment and reply notices (Story 19.4).** When someone other than the owner writes a comment on
+an entry, the trip owner gets a mail with the trip, the entry, the writer, the visibility and the
+comment text, linking to `/entries/<id>` (built from `NEXTAUTH_URL`, never the share link). For a
+trip owned by the env-managed creator the mail goes to `CREATOR_EMAIL` in German. When the author
+side replies to a comment, the comment's writer gets the reply text in their language. Nobody is
+mailed about their own comment, and inactive accounts get nothing. Sending never delays or fails the
+comment; a failure shows only as one `comment-notice: comment mail not sent` line in the journal
+(error code and redacted message, never address, name, title, link or text).
+
+> **Release note (Release 1, Stories 19.1–19.4).** Before deploying, add
+> `SITE_PRIVACY_LEGAL_BASIS_COMMENTS` to the production `.env`: `/datenschutz` now has a Comments
+> section and turns back to "not yet published" without it. After `scripts/deploy.sh`, run
+> `npx prisma migrate deploy` (comment table from 19.1, `parentId` index from 19.3) before starting
+> the service. `NEXTAUTH_URL` must be the public `https://blogs.dreyer-travels.de`, or the entry
+> links in the comment mails point to the wrong host (with it unset, no comment mail is sent and
+> the journal says `comment-notice: NEXTAUTH_URL not set`). **Post-deploy check:** comment as a test viewer (public and private) and confirm the
+> owner mails; reply and confirm the test account's mail; comment on your own trip and confirm no
+> mail arrives; check that `/datenschutz` still shows as published.
 
 ## Learn More
 

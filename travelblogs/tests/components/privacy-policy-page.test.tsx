@@ -195,6 +195,50 @@ describe("email disclosure (Story 18.1)", () => {
   });
 });
 
+// Story 19.4 AC 5: comments are described before they are collected.
+describe("comment disclosure (Story 19.4)", () => {
+  it("renders the Comments section in English", () => {
+    renderPolicy();
+
+    const section = screen
+      .getByRole("heading", { level: 3, name: "Comments" })
+      .closest("section")!;
+
+    expect(section.textContent).toContain("public or private");
+    expect(section.textContent).toContain("which account wrote it");
+    expect(section.textContent).toContain("readers of an active share link");
+    expect(section.textContent).toContain(
+      "only to its writer, the trip owner, the trip's contributors and administrators",
+    );
+    expect(section.textContent).toContain("the writer's account is deleted");
+    expect(section.textContent).toContain("deleting a comment deletes its replies");
+    expect(section.textContent).toContain(
+      "the writer's name and the comment text pass through the operator's mail provider",
+    );
+    expect(section.textContent).toContain("Basis for comments");
+  });
+
+  it("renders the Comments section in German", () => {
+    renderPolicy({ locale: "de" });
+
+    const section = screen
+      .getByRole("heading", { level: 3, name: "Kommentare" })
+      .closest("section")!;
+
+    expect(section.textContent).toContain("öffentlich oder privat");
+    expect(section.textContent).toContain("Freigabelink");
+    expect(section.textContent).toContain("Konto der schreibenden Person gelöscht");
+  });
+
+  it("names the comment and reply mails in the Email section", () => {
+    for (const locale of ["en", "de"] as const) {
+      const text = getTranslation("legal.privacy.activities.email.what", locale);
+      expect(text).toContain(locale === "en" ? "new comments" : "neue Kommentare");
+      expect(text).toContain(locale === "en" ? "replies to your comments" : "Antworten auf Ihre Kommentare");
+    }
+  });
+});
+
 // AC 4: the one transfer that actually leaves the reader's browser.
 describe("OpenStreetMap tile disclosure (AC 4)", () => {
   it("discloses the tile host, what is transmitted, and to whom", () => {

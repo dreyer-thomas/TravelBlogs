@@ -12,7 +12,9 @@ import {
   commentTextMaxLength,
   serializeComments,
 } from "../../../../../utils/comments";
+import { startCommentNotice } from "../../../../../utils/comment-notice";
 import { ensureDefaultCreator } from "../../../../../utils/default-creator";
+import { describeSendFailure } from "../../../../../utils/email";
 import { ensureActiveAccount } from "../../../../../utils/roles";
 
 export const runtime = "nodejs";
@@ -93,7 +95,12 @@ const authorize = async (request: NextRequest, context: RouteContext) => {
 
   const entry = await prisma.entry.findUnique({
     where: { id },
-    select: { id: true, tripId: true, trip: { select: { ownerId: true } } },
+    select: {
+      id: true,
+      title: true,
+      tripId: true,
+      trip: { select: { ownerId: true, title: true } },
+    },
   });
   if (!entry) {
     return { error: jsonError(404, "NOT_FOUND", "Entry not found.") };
@@ -175,6 +182,7 @@ export const POST = async (request: NextRequest, context: RouteContext) => {
 
     let visibility = parsed.data.visibility;
     const parentId = parsed.data.parentId ?? null;
+    let parentAuthorId: string | null = null;
     if (parentId) {
       // Replies (Story 19.3): only the author side (owner, contributors, administrators), only to a
       // top-level comment of this entry, always with the parent's visibility.
@@ -188,7 +196,7 @@ export const POST = async (request: NextRequest, context: RouteContext) => {
       }
       const parent = await prisma.comment.findUnique({
         where: { id: parentId },
-        select: { entryId: true, parentId: true, visibility: true },
+        select: { entryId: true, parentId: true, visibility: true, authorId: true },
       });
       if (!parent || parent.entryId !== entry.id || parent.parentId !== null) {
         return jsonError(
@@ -198,6 +206,7 @@ export const POST = async (request: NextRequest, context: RouteContext) => {
         );
       }
       visibility = parent.visibility;
+      parentAuthorId = parent.authorId;
     }
 
     // `Comment.authorId` is a foreign key; the env creator only gets its row lazily.
@@ -233,13 +242,27 @@ export const POST = async (request: NextRequest, context: RouteContext) => {
       }
       throw error;
     }
-    // Story 19.4 sends the new-comment and reply mails from here.
 
     const [serialized] = await serializeComments(
       [comment],
       entry.tripId,
       entry.trip.ownerId,
     );
+
+    // Only once the response is ready, so a 500 never follows a mailed comment.
+    // New-comment mail to the owner, reply mail to the answered writer (Story 19.4). Not awaited:
+    // the mail never changes or delays the response, and its failures are logged inside.
+    void startCommentNotice({
+      tripId: entry.tripId,
+      entryId: entry.id,
+      entryTitle: entry.title,
+      tripTitle: entry.trip.title,
+      tripOwnerId: entry.trip.ownerId,
+      authorId: user.id,
+      text: comment.text,
+      visibility: comment.visibility,
+      parent: parentAuthorId ? { authorId: parentAuthorId } : null,
+    });
 
     return NextResponse.json(
       {
@@ -249,7 +272,7 @@ export const POST = async (request: NextRequest, context: RouteContext) => {
       { status: 201 },
     );
   } catch (error) {
-    console.error("Failed to create comment", error);
+    console.error("Failed to create comment", describeSendFailure(error));
     return jsonError(500, "INTERNAL_SERVER_ERROR", "Unable to create comment.");
   }
 };

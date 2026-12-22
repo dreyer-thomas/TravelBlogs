@@ -20,6 +20,7 @@ const publishedEnv: Record<string, string> = {
   SITE_PRIVACY_HOSTING: "Example Hosting GmbH, Musterstadt",
   SITE_PRIVACY_LEGAL_BASIS_ACCOUNT: "Art. 6(1)(b) GDPR",
   SITE_PRIVACY_LEGAL_BASIS_TRIP_CONTENT: "Art. 6(1)(b) GDPR",
+  SITE_PRIVACY_LEGAL_BASIS_COMMENTS: "Art. 6(1)(f) GDPR",
   SITE_PRIVACY_LEGAL_BASIS_LOCATION: "Art. 6(1)(a) GDPR",
   SITE_PRIVACY_LEGAL_BASIS_WEATHER: "Art. 6(1)(f) GDPR",
   SITE_PRIVACY_LEGAL_BASIS_MAP_TILES: "Art. 6(1)(f) GDPR",
@@ -48,6 +49,7 @@ describe("privacy activity inventory", () => {
     expect([...PRIVACY_ACTIVITY_IDS]).toEqual([
       "account",
       "tripContent",
+      "comments",
       "location",
       "weather",
       "mapTiles",
@@ -311,6 +313,19 @@ describe("describePrivacyPolicyGaps", () => {
     expect(
       published({ ...env, SITE_PRIVACY_LEGAL_BASIS_EMAIL: "Art. 6(1)(b) GDPR" }),
     ).toBe(true);
+  });
+
+  it("lists a missing comments legal basis as a gap and keeps the page unpublished", () => {
+    const env: Record<string, string | undefined> = {
+      ...publishedEnv,
+      SITE_PRIVACY_LEGAL_BASIS_COMMENTS: undefined,
+    };
+
+    const gaps = describePrivacyPolicyGaps(readPrivacyPolicy(env), operator);
+
+    expect(legalBasisEnvKey("comments")).toBe("SITE_PRIVACY_LEGAL_BASIS_COMMENTS");
+    expect(gaps).toEqual(["SITE_PRIVACY_LEGAL_BASIS_COMMENTS is unset or a placeholder"]);
+    expect(published(env)).toBe(false);
   });
 
   it("reports an unconfigured operator", () => {

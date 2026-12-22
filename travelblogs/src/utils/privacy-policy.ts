@@ -22,6 +22,7 @@ import {
 export const PRIVACY_ACTIVITY_IDS = [
   "account",
   "tripContent",
+  "comments",
   "location",
   "weather",
   "mapTiles",

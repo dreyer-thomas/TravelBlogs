@@ -434,6 +434,16 @@ const translations = {
         pendingInvitation: 'Your account is not set up yet: first choose your password with the link in your invitation email, then sign in.',
         someone: 'Someone',
       },
+      comment: {
+        newSubject: 'New comment on "{{entry}}" from {{actor}}',
+        newBody: 'Hello {{name}},\n\n{{actor}} has commented on the entry "{{entry}}" of your trip "{{trip}}". {{visibility}}\n\n{{text}}\n\nOpen the entry to read or reply:\n\n{{url}}\n\nYou get this email because you own this trip on TravelBlogs.\n',
+        replySubject: '{{actor}} replied to your comment on "{{entry}}"',
+        replyBody: 'Hello {{name}},\n\n{{actor}} has replied to your comment on the entry "{{entry}}" of the trip "{{trip}}":\n\n{{text}}\n\nOpen the entry:\n\n{{url}}\n\nYou get this email because you commented on this entry on TravelBlogs.\n',
+        visibilityPublic: 'The comment is visible to everyone who can see the entry.',
+        visibilityPrivate: "The comment is private: only its writer and the trip's authors can see it.",
+        someone: 'Someone',
+        greetingFallback: 'there',
+      },
     },
     account: {
       account: 'Account',
@@ -509,6 +519,12 @@ const translations = {
             why: 'This is the content of the blog itself — publishing it is what the site is for.',
             where: "Held in this site's own database and file storage. Visible to signed-in people with access to the trip, and to anyone holding an active share link.",
           },
+          comments: {
+            title: 'Comments',
+            what: 'The text of a comment, whether it is public or private, when it was written and which account wrote it; for a reply also the comment it answers.',
+            why: 'So that readers with an account can give the authors tips and ask questions on an entry, and the authors can answer.',
+            where: "Held in this site's own database. A public comment is visible to everyone who can see the entry, including readers of an active share link, with the writer's name but never the email address. A private comment is visible only to its writer, the trip owner, the trip's contributors and administrators; a reply has the visibility of the comment it answers, and the writer of that comment can see it. Comments are kept until their writer, the trip owner or an administrator deletes them, or until the entry, the trip or the writer's account is deleted; deleting a comment deletes its replies. The trip owner is emailed each new comment, and a writer is emailed each reply to their comment; for these mails the writer's name and the comment text pass through the operator's mail provider (see Emails from this site).",
+          },
           location: {
             title: 'Location data',
             what: 'GPS coordinates read from the EXIF metadata of uploaded photos, plus the place name and country code derived from them.',
@@ -554,8 +570,8 @@ const translations = {
           },
           email: {
             title: 'Emails from this site',
-            what: 'Your email address and the content of the message: password-reset links, invitations to set up an account, and notices that you were given access to a trip.',
-            why: 'To let account holders recover and set up their account and to tell them about trips shared with them. Only people with an account receive mail; readers of a share link never do.',
+            what: 'Your email address and the content of the message: password-reset links, invitations to set up an account, notices that you were given access to a trip, and notices of new comments on your trips and of replies to your comments, including the comment text.',
+            why: 'To let account holders recover and set up their account, to tell them about trips shared with them, and to let them know about comments and replies. Only people with an account receive mail; readers of a share link never do.',
             where: "Sent from this site's server through the operator's mail provider, which receives the address, the message and the sending server's connection data in order to deliver it. The mail goes only to the account's own address; nothing is sent to any other service.",
           },
         },
@@ -1154,6 +1170,16 @@ const translations = {
         pendingInvitation: 'Dein Konto ist noch nicht eingerichtet: Wähle zuerst mit dem Link aus deiner Einladungs-E-Mail dein Passwort und melde dich dann an.',
         someone: 'Jemand',
       },
+      comment: {
+        newSubject: 'Neuer Kommentar zu „{{entry}}“ von {{actor}}',
+        newBody: 'Hallo {{name}},\n\n{{actor}} hat den Eintrag „{{entry}}“ deiner Reise „{{trip}}“ kommentiert. {{visibility}}\n\n{{text}}\n\nZum Eintrag, zum Lesen oder Antworten:\n\n{{url}}\n\nDu erhältst diese E-Mail, weil dir diese Reise bei TravelBlogs gehört.\n',
+        replySubject: '{{actor}} hat auf deinen Kommentar zu „{{entry}}“ geantwortet',
+        replyBody: 'Hallo {{name}},\n\n{{actor}} hat auf deinen Kommentar zum Eintrag „{{entry}}“ der Reise „{{trip}}“ geantwortet:\n\n{{text}}\n\nZum Eintrag:\n\n{{url}}\n\nDu erhältst diese E-Mail, weil du diesen Eintrag bei TravelBlogs kommentiert hast.\n',
+        visibilityPublic: 'Der Kommentar ist für alle sichtbar, die den Eintrag sehen können.',
+        visibilityPrivate: 'Der Kommentar ist privat: Nur die schreibende Person und die Autoren der Reise können ihn sehen.',
+        someone: 'Jemand',
+        greetingFallback: 'zusammen',
+      },
     },
     account: {
       account: 'Konto',
@@ -1229,6 +1255,12 @@ const translations = {
             why: 'Das sind die Inhalte des Blogs selbst — sie zu veröffentlichen ist der Zweck dieser Seite.',
             where: 'In der Datenbank und im Dateispeicher dieser Seite. Sichtbar für angemeldete Personen mit Zugriff auf die Reise und für alle, die einen aktiven Freigabelink besitzen.',
           },
+          comments: {
+            title: 'Kommentare',
+            what: 'Der Text eines Kommentars, ob er öffentlich oder privat ist, wann er geschrieben wurde und von welchem Konto; bei einer Antwort zusätzlich der Kommentar, auf den sie antwortet.',
+            why: 'Damit Leserinnen und Leser mit Konto den Autoren zu einem Eintrag Tipps geben und Fragen stellen können und die Autoren antworten können.',
+            where: 'In der Datenbank dieser Seite. Ein öffentlicher Kommentar ist für alle sichtbar, die den Eintrag sehen können, auch für Personen mit einem aktiven Freigabelink, mit dem Namen der schreibenden Person, aber nie mit ihrer E-Mail-Adresse. Ein privater Kommentar ist nur für die schreibende Person, die Eigentümerin oder den Eigentümer der Reise, die Mitwirkenden der Reise und Administratoren sichtbar; eine Antwort hat die Sichtbarkeit des Kommentars, auf den sie antwortet, und dessen Verfasserin oder Verfasser kann sie sehen. Kommentare werden aufbewahrt, bis die schreibende Person, die Eigentümerin oder der Eigentümer der Reise oder ein Administrator sie löscht oder bis der Eintrag, die Reise oder das Konto der schreibenden Person gelöscht wird; mit einem Kommentar werden auch seine Antworten gelöscht. Die Eigentümerin oder der Eigentümer der Reise erhält zu jedem neuen Kommentar eine E-Mail, die schreibende Person zu jeder Antwort auf ihren Kommentar; für diese E-Mails gehen der Name der schreibenden Person und der Kommentartext über den E-Mail-Anbieter der betreibenden Person (siehe E-Mails dieser Website).',
+          },
           location: {
             title: 'Standortdaten',
             what: 'GPS-Koordinaten aus den EXIF-Metadaten hochgeladener Fotos sowie der daraus ermittelte Ortsname und Ländercode.',
@@ -1274,8 +1306,8 @@ const translations = {
           },
           email: {
             title: 'E-Mails dieser Website',
-            what: 'Ihre E-Mail-Adresse und der Inhalt der Nachricht: Links zum Zurücksetzen des Passworts, Einladungen zur Einrichtung eines Kontos und Hinweise, dass Ihnen Zugriff auf eine Reise gegeben wurde.',
-            why: 'Damit Kontoinhaberinnen und Kontoinhaber ihr Konto einrichten und wiederherstellen können und erfahren, welche Reisen mit ihnen geteilt wurden. E-Mails erhalten nur Personen mit Konto; wer einen Freigabelink liest, erhält nie eine.',
+            what: 'Ihre E-Mail-Adresse und der Inhalt der Nachricht: Links zum Zurücksetzen des Passworts, Einladungen zur Einrichtung eines Kontos, Hinweise, dass Ihnen Zugriff auf eine Reise gegeben wurde, sowie Hinweise auf neue Kommentare zu Ihren Reisen und auf Antworten auf Ihre Kommentare, jeweils mit dem Kommentartext.',
+            why: 'Damit Kontoinhaberinnen und Kontoinhaber ihr Konto einrichten und wiederherstellen können, erfahren, welche Reisen mit ihnen geteilt wurden, und von Kommentaren und Antworten erfahren. E-Mails erhalten nur Personen mit Konto; wer einen Freigabelink liest, erhält nie eine.',
             where: 'Vom Server dieser Seite über den E-Mail-Anbieter der betreibenden Person versendet, der die Adresse, die Nachricht und die Verbindungsdaten des sendenden Servers erhält, um sie zuzustellen. Die E-Mail geht nur an die Adresse des eigenen Kontos; an keinen anderen Dienst wird etwas übermittelt.',
           },
         },
