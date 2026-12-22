@@ -137,17 +137,27 @@ describe("SharedEntryPage", () => {
       expect(await renderPage()).toBe("token-7|entry-7|signedIn");
     });
 
-    it("still renders the page when the session lookup fails", async () => {
+    it("treats an unreadable session as anonymous and still renders the page", async () => {
       stubEntry();
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-      getServerSessionMock.mockRejectedValue(new Error("boom"));
-      expect(await renderPage()).toBe("token-7|entry-7|signedIn");
+      getServerSessionMock.mockRejectedValue(new Error("boom <a@b.c>"));
+      // Anonymous, not signedIn: a join button would only answer 401 (review of 19.5).
+      expect(await renderPage()).toBe("token-7|entry-7|anonymous");
       // The entry itself still renders around the (stubbed) comment section.
       expect(screen.getByRole("heading", { name: "Harbour walk" })).toBeInTheDocument();
       expect(consoleError).toHaveBeenCalledWith(
         "Failed to resolve share viewer",
-        expect.any(Error),
+        expect.objectContaining({ message: "boom <<address>>" }),
       );
+      consoleError.mockRestore();
+    });
+
+    it("falls back to signedIn when only the access check fails", async () => {
+      stubEntry();
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      getServerSessionMock.mockResolvedValue({ user: { id: "user-3" } });
+      getShareViewerStateMock.mockRejectedValue(new Error("db down"));
+      expect(await renderPage()).toBe("token-7|entry-7|signedIn");
       consoleError.mockRestore();
     });
   });

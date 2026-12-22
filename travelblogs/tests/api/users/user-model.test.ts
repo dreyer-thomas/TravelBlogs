@@ -87,4 +87,45 @@ describe("User model", () => {
     const reloaded = await prisma.user.findUniqueOrThrow({ where: { id: created.id } });
     expect(reloaded.preferredLanguage).toBe("en");
   });
+  it("defaults the self-registration marker to not self-registered", async () => {
+    const user = await prisma.user.create({
+      data: {
+        email: "marker-default@example.com",
+        name: "Invited",
+        role: "viewer",
+        passwordHash: "hash",
+      },
+    });
+
+    expect(user.selfRegistered).toBe(false);
+    expect(user.registeredViaTripId).toBeNull();
+  });
+
+  it("keeps a self-registered account when its trip is deleted", async () => {
+    const trip = await prisma.trip.create({
+      data: {
+        title: "Registration Trip",
+        startDate: new Date("2025-06-01"),
+        endDate: new Date("2025-06-05"),
+        ownerId: "creator",
+      },
+    });
+    const user = await prisma.user.create({
+      data: {
+        email: "self-registered@example.com",
+        name: "Reader",
+        role: "viewer",
+        passwordHash: "hash",
+        selfRegistered: true,
+        registeredViaTripId: trip.id,
+      },
+    });
+
+    await prisma.trip.delete({ where: { id: trip.id } });
+
+    const reloaded = await prisma.user.findUnique({ where: { id: user.id } });
+    expect(reloaded).not.toBeNull();
+    expect(reloaded?.selfRegistered).toBe(true);
+    expect(reloaded?.registeredViaTripId).toBeNull();
+  });
 });

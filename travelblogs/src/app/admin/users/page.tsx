@@ -22,6 +22,8 @@ type UserListItem = {
   isActive: boolean;
   preferredLanguage: Locale;
   invitationPending: boolean;
+  selfRegistered: boolean;
+  registeredViaTrip: { id: string; title: string } | null;
   createdAt: string;
   updatedAt: string;
 };

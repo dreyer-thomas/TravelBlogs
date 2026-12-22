@@ -22,10 +22,22 @@ export const requestPasswordReset = async (email: string): Promise<void> => {
   const normalized = email.trim().toLowerCase();
   const user = await prisma.user.findUnique({
     where: { email: normalized },
-    select: { id: true, email: true, isActive: true, preferredLanguage: true },
+    select: {
+      id: true,
+      email: true,
+      isActive: true,
+      preferredLanguage: true,
+      invitationPending: true,
+      selfRegistered: true,
+    },
   });
 
   if (!isTokenEligibleUser(user)) {
+    return;
+  }
+  // Story 19.5: an unconfirmed self-registration confirms only through its signup link. A reset link
+  // would activate it without trip access and outlive a revoked share link.
+  if (user.invitationPending && user.selfRegistered) {
     return;
   }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Locale } from "../../utils/i18n";
 import { useTranslation } from "../../utils/use-translation";
@@ -12,6 +13,8 @@ type UserListItem = {
   isActive: boolean;
   preferredLanguage: Locale;
   invitationPending: boolean;
+  selfRegistered: boolean;
+  registeredViaTrip: { id: string; title: string } | null;
   createdAt: string;
 };
 
@@ -420,6 +423,28 @@ const UserList = ({ users, currentUserId }: UserListProps) => {
                 {t("admin.invitationPending")}
               </span>
             ) : null}
+            {user.selfRegistered ? (
+              <>
+                <span className="rounded-full border border-[#6B635B]/20 bg-[#6B635B]/10 px-3 py-1 text-[#2D2A26]">
+                  {t("admin.selfRegistered")}
+                </span>
+                <span className="text-[#6B635B]">
+                  {user.registeredViaTrip ? (
+                    <>
+                      {t("admin.selfRegisteredVia")}{" "}
+                      <Link
+                        href={`/trips/${encodeURIComponent(user.registeredViaTrip.id)}`}
+                        className="font-semibold text-[#1F6F78] underline-offset-2 hover:underline"
+                      >
+                        {user.registeredViaTrip.title}
+                      </Link>
+                    </>
+                  ) : (
+                    t("admin.selfRegisteredViaDeletedTrip")
+                  )}
+                </span>
+              </>
+            ) : null}
             <span
               title={t("admin.language")}
               className="rounded-full border border-black/10 bg-white px-3 py-1 font-semibold text-[#6B635B]"
@@ -434,7 +459,8 @@ const UserList = ({ users, currentUserId }: UserListProps) => {
             <span className="text-[#6B635B]">
               {t('admin.created')} {formatDate(new Date(user.createdAt))}
             </span>
-            {user.invitationPending && user.isActive ? (
+            {/* Story 19.5: a self-registration confirms through its own signup link only. */}
+            {user.invitationPending && user.isActive && !user.selfRegistered ? (
               <button
                 type="button"
                 disabled={isBusy}

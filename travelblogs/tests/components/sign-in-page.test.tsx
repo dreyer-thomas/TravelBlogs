@@ -11,6 +11,7 @@ let searchValue = "";
 let authErrorValue = "";
 let passwordResetValue = "";
 let invitationAcceptedValue = "";
+let registrationConfirmedValue = "";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -29,6 +30,9 @@ vi.mock("next/navigation", () => ({
       }
       if (key === "invitationAccepted") {
         return invitationAcceptedValue || null;
+      }
+      if (key === "registrationConfirmed") {
+        return registrationConfirmedValue || null;
       }
       return null;
     },
@@ -50,6 +54,7 @@ describe("SignInPage", () => {
     authErrorValue = "";
     passwordResetValue = "";
     invitationAcceptedValue = "";
+    registrationConfirmedValue = "";
   });
 
   it("links to the forgot-password page", () => {
@@ -79,6 +84,16 @@ describe("SignInPage", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "Your account is ready. Sign in with your email and new password.",
+    );
+  });
+
+  it("shows a notice after a self-registration was confirmed (Story 19.5)", () => {
+    registrationConfirmedValue = "1";
+
+    renderWithLocale(<SignInPage />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Your account is ready. Sign in to open the trip.",
     );
   });
 

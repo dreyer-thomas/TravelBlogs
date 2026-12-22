@@ -15,7 +15,7 @@ type SetPasswordPageProps = {
 };
 
 /**
- * Lands from a reset (18.2) or invitation (18.3) mail. Decides only what to render; the password
+ * Lands from a reset (18.2), invitation (18.3) or self-registration (19.5) mail. Decides only what to render; the password
  * write checks the token again, atomically.
  */
 const SetPasswordPage = async ({ searchParams }: SetPasswordPageProps) => {
@@ -26,12 +26,25 @@ const SetPasswordPage = async ({ searchParams }: SetPasswordPageProps) => {
 
   // Only a usable token reveals its type; an unknown or stale link shows the same invalid state for both.
   const isInvitation = usable?.type === "invite";
+  const isSignup = usable?.type === "signup";
 
   return (
     <SetPasswordForm
       token={usable ? raw : null}
-      headingKey={isInvitation ? "auth.acceptInvitationTitle" : undefined}
-      descriptionKey={isInvitation ? "auth.acceptInvitationDescription" : undefined}
+      headingKey={
+        isSignup
+          ? "auth.confirmRegistrationTitle"
+          : isInvitation
+            ? "auth.acceptInvitationTitle"
+            : undefined
+      }
+      descriptionKey={
+        isSignup
+          ? "auth.confirmRegistrationDescription"
+          : isInvitation
+            ? "auth.acceptInvitationDescription"
+            : undefined
+      }
     />
   );
 };

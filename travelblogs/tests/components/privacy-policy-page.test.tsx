@@ -149,7 +149,8 @@ describe("email disclosure (Story 18.1)", () => {
     expect(section.textContent).toContain("invitations");
     expect(section.textContent).toContain("access to a trip");
     expect(section.textContent).toContain("operator's mail provider");
-    expect(section.textContent).toContain("readers of a share link never do");
+    // Story 19.6: readers can register through a share link (19.5), so only those who do not register get no mail.
+    expect(section.textContent).toContain("readers of a share link who do not register never receive any");
     expect(section.textContent).toContain("Basis for email");
   });
 
@@ -236,6 +237,69 @@ describe("comment disclosure (Story 19.4)", () => {
       expect(text).toContain(locale === "en" ? "new comments" : "neue Kommentare");
       expect(text).toContain(locale === "en" ? "replies to your comments" : "Antworten auf Ihre Kommentare");
     }
+  });
+});
+
+describe("self-registration disclosure (Story 19.6)", () => {
+  const sectionText = (name: string) =>
+    screen.getByRole("heading", { level: 3, name }).closest("section")!.textContent;
+
+  it("describes self-registered accounts in the Account section (EN)", () => {
+    renderPolicy();
+    const text = sectionText("Account data");
+
+    expect(text).toContain("share link");
+    expect(text).toContain("registered itself and through which trip");
+    expect(text).toContain("confirms by setting a password");
+    expect(text).toContain("kept until an administrator deletes it");
+    expect(text).toContain("its comments, together with the replies to them");
+    // False once readers can register (Story 19.5).
+    expect(text).not.toContain("readers of a share link never do");
+    expect(text).not.toContain("Only people the operator creates an account for have one");
+  });
+
+  it("describes self-registered accounts in the Account section (DE)", () => {
+    renderPolicy({ locale: "de" });
+    const text = sectionText("Kontodaten");
+
+    expect(text).toContain("Freigabelink");
+    expect(text).toContain("selbst registriert");
+    expect(text).toContain("bis ein Administrator es löscht");
+    expect(text).toContain("Kommentare samt den Antworten darauf");
+    expect(text).not.toContain("Ein Konto hat nur, wem die betreibende Person eines anlegt");
+  });
+
+  it("names the registration mails in the Email section", () => {
+    const en = getTranslation("legal.privacy.activities.email.what", "en");
+    expect(en).toContain("confirm an account registered through a share link");
+    expect(en).toContain("already has an account");
+    const de = getTranslation("legal.privacy.activities.email.what", "de");
+    expect(de).toContain("über einen Freigabelink registrierten Kontos");
+    expect(de).toContain("bereits ein Konto");
+  });
+
+  it("lists trip access for every account and sends mail only to entered addresses", () => {
+    expect(getTranslation("legal.privacy.activities.account.what", "en")).toContain(
+      "which trips it may read or contribute to",
+    );
+    expect(getTranslation("legal.privacy.activities.account.what", "de")).toContain(
+      "welche Reisen es lesen oder mitgestalten darf",
+    );
+    const enWhere = getTranslation("legal.privacy.activities.email.where", "en");
+    expect(enWhere).not.toContain("only to the account's own address");
+    expect(enWhere).toContain("only to the address entered for the account or the registration");
+    const deWhere = getTranslation("legal.privacy.activities.email.where", "de");
+    expect(deWhere).not.toContain("nur an die Adresse des eigenen Kontos");
+    expect(deWhere).toContain("nur an die Adresse, die für das Konto oder die Registrierung angegeben wurde");
+  });
+
+  it("states that deleting the writer's account deletes the replies too", () => {
+    expect(getTranslation("legal.privacy.activities.comments.where", "en")).toContain(
+      "also when the comment is deleted together with its writer's account",
+    );
+    expect(getTranslation("legal.privacy.activities.comments.where", "de")).toContain(
+      "auch wenn er zusammen mit dem Konto der schreibenden Person gelöscht wird",
+    );
   });
 });
 
@@ -655,5 +719,19 @@ describe("no third-party requests from this page (AC 8)", () => {
       expect(source).not.toContain("leaflet");
       expect(source).not.toContain("TripMap");
     }
+  });
+});
+
+describe("unconfirmed registrations (Story 19.5)", () => {
+  it("states the automatic deletion after 7 days and when it runs (EN)", () => {
+    const text = getTranslation("legal.privacy.activities.account.where", "en");
+    expect(text).toContain("not confirmed within 7 days is deleted automatically");
+    expect(text).toContain("handles a registration or an administrator opens the user list");
+  });
+
+  it("states the automatic deletion after 7 days and when it runs (DE)", () => {
+    const text = getTranslation("legal.privacy.activities.account.where", "de");
+    expect(text).toContain("nicht innerhalb von 7 Tagen bestätigt wird, wird automatisch gelöscht");
+    expect(text).toContain("Registrierung bearbeitet oder ein Administrator die Benutzerliste öffnet");
   });
 });

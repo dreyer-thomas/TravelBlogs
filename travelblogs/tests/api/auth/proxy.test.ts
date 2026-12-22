@@ -70,6 +70,20 @@ describe("middleware", () => {
     expect(response?.headers.get("x-middleware-next")).toBe("1");
   });
 
+  it("allows public access to the share registration page (Story 19.5)", async () => {
+    getToken.mockResolvedValue(null);
+    const response = await middleware(makeRequest("/trips/share/abc123/register"));
+    expect(response?.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("keeps other paths under a share token protected", async () => {
+    getToken.mockResolvedValue(null);
+    for (const path of ["/trips/share/abc123/register/extra", "/trips/share/abc123/registerx"]) {
+      const response = await middleware(makeRequest(path));
+      expect(response?.headers.get("x-middleware-next")).toBeNull();
+    }
+  });
+
   it("allows public access to the entry share preview image", async () => {
     getToken.mockResolvedValue(null);
     const response = await middleware(

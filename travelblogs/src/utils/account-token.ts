@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { hash } from "bcryptjs";
-import type { AccountTokenType } from "@prisma/client";
+import type { AccountTokenType, Prisma } from "@prisma/client";
 
 import { prisma } from "./db";
 
@@ -12,6 +12,7 @@ import { prisma } from "./db";
 export const ACCOUNT_TOKEN_TTL_MS: Record<AccountTokenType, number> = {
   reset: 60 * 60 * 1000,
   invite: 7 * 24 * 60 * 60 * 1000,
+  signup: 7 * 24 * 60 * 60 * 1000,
 };
 
 /** 32 random bytes as base64url: always 43 characters of `[A-Za-z0-9_-]`. */
@@ -56,14 +57,39 @@ export const isTokenEligibleUser = (
   Boolean(user) && user!.isActive && !isCreatorAccount(user!);
 
 /**
- * An invite token is only meaningful while the invitation is open. A resend that races the
- * invitee's acceptance can create one after the account is set up; it must not work as a reset link.
+ * An invite or signup token is only meaningful while the account is still pending. A resend that
+ * races the acceptance can create one after the account is set up; it must not work as a reset link.
  */
 const isStaleInvite = (type: AccountTokenType, user: { invitationPending: boolean }) =>
-  type === "invite" && !user.invitationPending;
+  (type === "invite" || type === "signup") && !user.invitationPending;
 
-/** Creates a token and returns the raw value; only its hash is stored. */
-export const createAccountToken = async (userId: string, type: AccountTokenType) => {
+type DbClient = typeof prisma | Prisma.TransactionClient;
+
+/**
+ * Story 19.5: a signup link is valid only while the share link it was requested through is still
+ * the trip's current one. Regenerating the share link sets its `createdAt` to now and revoking
+ * deletes it, so both make every older signup link stop working without touching the share-link route.
+ */
+export const isSignupLinkCurrent = async (
+  db: DbClient,
+  token: { tripId: string | null; createdAt: Date },
+) => {
+  if (!token.tripId) {
+    return false;
+  }
+  const shareLink = await db.tripShareLink.findUnique({
+    where: { tripId: token.tripId },
+    select: { createdAt: true },
+  });
+  return Boolean(shareLink) && shareLink!.createdAt.getTime() <= token.createdAt.getTime();
+};
+
+/** Creates a token and returns the raw value; only its hash is stored. `tripId` is for signup tokens. */
+export const createAccountToken = async (
+  userId: string,
+  type: AccountTokenType,
+  options: { tripId?: string } = {},
+) => {
   const raw = randomBytes(32).toString("base64url");
   await prisma.accountToken.create({
     data: {
@@ -71,6 +97,7 @@ export const createAccountToken = async (userId: string, type: AccountTokenType)
       type,
       tokenHash: hashAccountToken(raw),
       expiresAt: new Date(Date.now() + ACCOUNT_TOKEN_TTL_MS[type]),
+      tripId: type === "signup" ? (options.tripId ?? null) : null,
     },
   });
   return raw;
@@ -93,6 +120,8 @@ export const findUsableAccountToken = async (raw: string | null | undefined) => 
       type: true,
       usedAt: true,
       expiresAt: true,
+      tripId: true,
+      createdAt: true,
       user: { select: { id: true, email: true, isActive: true, invitationPending: true } },
     },
   });
@@ -103,13 +132,19 @@ export const findUsableAccountToken = async (raw: string | null | undefined) => 
   if (!isTokenEligibleUser(token.user) || isStaleInvite(token.type, token.user)) {
     return null;
   }
+  if (token.type === "signup" && !(await isSignupLinkCurrent(prisma, token))) {
+    return null;
+  }
 
-  return { id: token.id, userId: token.userId, type: token.type };
+  return { id: token.id, userId: token.userId, type: token.type, tripId: token.tripId };
 };
 
 class TokenRejected extends Error {}
 
-export type RedeemResult = { ok: true; type: AccountTokenType } | { ok: false };
+/** `tripId` only for a signup: the trip the new reader joined. */
+export type RedeemResult =
+  | { ok: true; type: AccountTokenType; tripId?: string }
+  | { ok: false };
 
 /**
  * Consumes the token and sets the password in one transaction. The conditional `updateMany` is the
@@ -139,7 +174,7 @@ export const redeemAccountToken = async (
   const passwordHash = await hash(password, PASSWORD_HASH_COST);
 
   try {
-    const type = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const now = new Date();
       const claimed = await tx.accountToken.updateMany({
         where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
@@ -153,6 +188,8 @@ export const redeemAccountToken = async (
         where: { tokenHash },
         select: {
           type: true,
+          tripId: true,
+          createdAt: true,
           user: { select: { id: true, email: true, isActive: true, invitationPending: true } },
         },
       });
@@ -160,19 +197,65 @@ export const redeemAccountToken = async (
         throw new TokenRejected();
       }
 
-      await tx.user.update({
-        where: { id: token.user.id },
-        data: { passwordHash, mustChangePassword: false, invitationPending: false },
-      });
+      if (token.type === "signup") {
+        // Story 19.5: confirming a self-registration activates the account and joins the trip in
+        // the same transaction - but only while the share link it came through is still current.
+        if (!(await isSignupLinkCurrent(tx, token))) {
+          throw new TokenRejected();
+        }
+        const tripId = token.tripId as string;
+        await tx.user.update({
+          where: { id: token.user.id },
+          data: {
+            passwordHash,
+            mustChangePassword: false,
+            invitationPending: false,
+            selfRegistered: true,
+            registeredViaTripId: tripId,
+          },
+        });
+        // Registered through several trips before confirming? The address is confirmed now, so
+        // every other signup link that would still work joins its trip too (review of 19.5).
+        const others = await tx.accountToken.findMany({
+          where: {
+            userId: token.user.id,
+            type: "signup",
+            usedAt: null,
+            expiresAt: { gt: now },
+            tripId: { not: null },
+          },
+          select: { tripId: true, createdAt: true },
+        });
+        const tripIds = new Set([tripId]);
+        for (const other of others) {
+          if (await isSignupLinkCurrent(tx, other)) {
+            tripIds.add(other.tripId as string);
+          }
+        }
+        for (const id of tripIds) {
+          await tx.tripAccess.upsert({
+            where: { tripId_userId: { tripId: id, userId: token.user.id } },
+            create: { tripId: id, userId: token.user.id, canContribute: false },
+            update: {},
+          });
+        }
+      } else {
+        await tx.user.update({
+          where: { id: token.user.id },
+          data: { passwordHash, mustChangePassword: false, invitationPending: false },
+        });
+      }
       await tx.accountToken.updateMany({
         where: { userId: token.user.id, usedAt: null },
         data: { usedAt: now },
       });
 
-      return token.type;
+      return token.type === "signup"
+        ? { type: token.type, tripId: token.tripId as string }
+        : { type: token.type };
     });
 
-    return { ok: true, type };
+    return { ok: true, ...result };
   } catch (error) {
     if (error instanceof TokenRejected) {
       return { ok: false };

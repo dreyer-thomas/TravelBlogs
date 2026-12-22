@@ -124,3 +124,9 @@
 ## Deferred from: code review of 19-3-reply-to-and-delete-comments (2026-12-22)
 
 - Delete dialogs (`DeleteCommentDialog` in `src/components/entries/entry-comments.tsx`, like `delete-entry-modal.tsx`) set `aria-modal` but have no focus trap and do not return focus to the triggering button on close. Fix once for all modals.
+
+## Deferred from: code review of 19-6-remove-unwanted-readers-and-update-privacy-policy (2026-12-22)
+
+- ~~Privacy text does not say how long a self-registration that is started but never confirmed is kept (name, email, trip). Depends on how Story 19.5 stores pending registrations; 19.5 must extend `legal.privacy.activities.account.where` (EN + DE) accordingly.~~ **Resolved in Story 19.5 (2026-12-22):** unconfirmed registrations are purged after 7 days; `account.where` (EN + DE) says so.
+- Two concurrent `DELETE /api/users/[id]` for the same user: the second `prisma.user.delete` throws P2025 and returns 500 instead of 404 (pre-existing).
+- `UserListItem` is defined three times (`src/app/admin/users/page.tsx`, `users-dashboard.tsx`, `user-list.tsx`); fields must be added by hand to each (pre-existing).

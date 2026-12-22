@@ -58,12 +58,19 @@ const SetPasswordForm = ({
 
       if (response.ok) {
         const body = (await response.json().catch(() => null)) as {
-          data?: { type?: string };
+          data?: { type?: string; tripId?: string | null };
         } | null;
+        const type = body?.data?.type;
+        const tripId = body?.data?.tripId;
+        if (type === "signup" && tripId) {
+          // Story 19.5: the new reader lands on the trip they registered for after signing in.
+          router.replace(
+            `/sign-in?registrationConfirmed=1&callbackUrl=${encodeURIComponent(`/trips/${tripId}`)}`,
+          );
+          return;
+        }
         router.replace(
-          body?.data?.type === "invite"
-            ? "/sign-in?invitationAccepted=1"
-            : "/sign-in?passwordReset=1",
+          type === "invite" ? "/sign-in?invitationAccepted=1" : "/sign-in?passwordReset=1",
         );
         return;
       }

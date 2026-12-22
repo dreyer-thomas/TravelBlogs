@@ -50,6 +50,7 @@ describe("/api/users", () => {
     clearEmailOutbox();
     await prisma.accountToken.deleteMany();
     await prisma.user.deleteMany();
+    await prisma.trip.deleteMany();
     process.env.CREATOR_EMAIL = "";
     process.env.CREATOR_PASSWORD = "";
   });
@@ -540,5 +541,71 @@ describe("/api/users", () => {
       ]),
     );
     expect(byEmail).toEqual({ "pending@example.com": true, "active@example.com": false });
+  });
+  it("reports the self-registration marker and trip in the user list", async () => {
+    getToken.mockResolvedValue({ sub: "creator" });
+    const trip = await prisma.trip.create({
+      data: {
+        title: "Iceland 2026",
+        startDate: new Date("2026-06-01"),
+        endDate: new Date("2026-06-10"),
+        ownerId: "creator",
+        coverImageUrl: "/uploads/secret-cover.jpg",
+      },
+    });
+    const goneTrip = await prisma.trip.create({
+      data: {
+        title: "Deleted Trip",
+        startDate: new Date("2026-06-01"),
+        endDate: new Date("2026-06-10"),
+        ownerId: "creator",
+      },
+    });
+    await prisma.user.create({
+      data: {
+        email: "reader@example.com",
+        name: "Reader",
+        role: "viewer",
+        passwordHash: "hash",
+        selfRegistered: true,
+        registeredViaTripId: trip.id,
+      },
+    });
+    await prisma.user.create({
+      data: {
+        email: "orphan@example.com",
+        name: "Orphan",
+        role: "viewer",
+        passwordHash: "hash",
+        selfRegistered: true,
+        registeredViaTripId: goneTrip.id,
+      },
+    });
+    await prisma.trip.delete({ where: { id: goneTrip.id } });
+    await prisma.user.create({
+      data: { email: "invited@example.com", name: "Invited", role: "viewer", passwordHash: "hash" },
+    });
+
+    const response = await get(new Request("http://localhost/api/users"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    const byEmail = Object.fromEntries(
+      body.data.map(
+        (user: {
+          email: string;
+          selfRegistered: boolean;
+          registeredViaTrip: { id: string; title: string } | null;
+        }) => [user.email, { selfRegistered: user.selfRegistered, registeredViaTrip: user.registeredViaTrip }],
+      ),
+    );
+    expect(byEmail).toEqual({
+      "reader@example.com": {
+        selfRegistered: true,
+        registeredViaTrip: { id: trip.id, title: "Iceland 2026" },
+      },
+      "orphan@example.com": { selfRegistered: true, registeredViaTrip: null },
+      "invited@example.com": { selfRegistered: false, registeredViaTrip: null },
+    });
   });
 });

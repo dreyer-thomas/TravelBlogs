@@ -55,7 +55,13 @@ describe("POST /api/users/[id]/invitations", () => {
   });
 
   const pendingUser = (
-    data: { email?: string; isActive?: boolean; invitationPending?: boolean; id?: string } = {},
+    data: {
+      email?: string;
+      isActive?: boolean;
+      invitationPending?: boolean;
+      selfRegistered?: boolean;
+      id?: string;
+    } = {},
   ) =>
     prisma.user.create({
       data: {
@@ -115,6 +121,15 @@ describe("POST /api/users/[id]/invitations", () => {
     expect(response.status).toBe(409);
     expect((await response.json()).error.code).toBe("INVITATION_NOT_PENDING");
     expect(getEmailOutbox()).toHaveLength(0);
+  });
+
+  it("refuses a pending self-registration (Story 19.5)", async () => {
+    const user = await pendingUser({ selfRegistered: true });
+    const response = await post(user.id);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("SELF_REGISTERED");
+    expect(getEmailOutbox()).toHaveLength(0);
+    expect(await prisma.accountToken.count()).toBe(0);
   });
 
   it("refuses an inactive user", async () => {

@@ -219,4 +219,103 @@ describe("POST /api/account-tokens/redeem", () => {
     const updated = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(updated.invitationPending).toBe(false);
   });
+
+  describe("signup tokens (Story 19.5)", () => {
+    const createTripWithShareLink = async (shareLinkCreatedAt: Date) => {
+      await prisma.user.upsert({
+        where: { id: "owner" },
+        create: { id: "owner", email: "owner@example.com", name: "Owner", role: "creator", passwordHash: "x" },
+        update: {},
+      });
+      const trip = await prisma.trip.create({
+        data: {
+          title: "Trip",
+          startDate: new Date("2026-06-01T00:00:00.000Z"),
+          endDate: new Date("2026-06-02T00:00:00.000Z"),
+          ownerId: "owner",
+        },
+      });
+      await prisma.tripShareLink.create({
+        data: { tripId: trip.id, token: `share-${trip.id}`, createdAt: shareLinkCreatedAt },
+      });
+      return trip.id;
+    };
+
+    beforeEach(async () => {
+      await prisma.tripAccess.deleteMany();
+      await prisma.tripShareLink.deleteMany();
+      await prisma.trip.deleteMany();
+    });
+
+    it("activates the account, sets the markers and grants viewer access in one go", async () => {
+      const tripId = await createTripWithShareLink(new Date(Date.now() - 60_000));
+      const user = await createUser("reader@example.com", { invitationPending: true });
+      await prisma.user.update({ where: { id: user.id }, data: { selfRegistered: true } });
+      const raw = await createAccountToken(user.id, "signup", { tripId });
+
+      const response = await redeem(raw, "Password123");
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ data: { type: "signup", tripId }, error: null });
+      const updated = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+      expect(updated).toMatchObject({
+        invitationPending: false,
+        mustChangePassword: false,
+        selfRegistered: true,
+        registeredViaTripId: tripId,
+      });
+      expect(await compare("Password123", updated.passwordHash)).toBe(true);
+      const access = await prisma.tripAccess.findUniqueOrThrow({
+        where: { tripId_userId: { tripId, userId: user.id } },
+      });
+      expect(access.canContribute).toBe(false);
+    });
+
+    it("keeps an existing access row unchanged (no duplicate)", async () => {
+      const tripId = await createTripWithShareLink(new Date(Date.now() - 60_000));
+      const user = await createUser("reader@example.com", { invitationPending: true });
+      await prisma.tripAccess.create({ data: { tripId, userId: user.id, canContribute: true } });
+      const raw = await createAccountToken(user.id, "signup", { tripId });
+
+      expect((await redeem(raw)).status).toBe(200);
+      const rows = await prisma.tripAccess.findMany({ where: { userId: user.id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].canContribute).toBe(true);
+    });
+
+    it("rejects a signup token once the share link is newer than the token", async () => {
+      const tripId = await createTripWithShareLink(new Date(Date.now() - 60_000));
+      const user = await createUser("reader@example.com", { invitationPending: true });
+      const raw = await createAccountToken(user.id, "signup", { tripId });
+      await prisma.tripShareLink.update({
+        where: { tripId },
+        data: { createdAt: new Date(Date.now() + 1000) },
+      });
+
+      expect(await findUsableAccountToken(raw)).toBeNull();
+      const response = await redeem(raw);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe("TOKEN_INVALID");
+      const unchanged = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+      expect(unchanged.invitationPending).toBe(true);
+      expect(await prisma.tripAccess.count()).toBe(0);
+      // The claim was rolled back with the transaction.
+      expect((await tokenRow(raw)).usedAt).toBeNull();
+    });
+
+    it("does not let a signup link work as a reset once the account is set up", async () => {
+      const tripId = await createTripWithShareLink(new Date(Date.now() - 60_000));
+      const user = await createUser("reader@example.com", { invitationPending: false });
+      const raw = await createAccountToken(user.id, "signup", { tripId });
+
+      expect(await findUsableAccountToken(raw)).toBeNull();
+      expect((await redeem(raw)).status).toBe(400);
+    });
+
+    it("stores no trip on reset and invite tokens", async () => {
+      const user = await createUser("reader@example.com");
+      const raw = await createAccountToken(user.id, "reset", { tripId: "ignored" });
+      expect((await tokenRow(raw)).tripId).toBeNull();
+    });
+  });
 });

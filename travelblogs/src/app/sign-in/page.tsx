@@ -42,6 +42,7 @@ const SignInContent = () => {
   const authErrorMessage = formatAuthError(authError);
   const passwordReset = searchParams.get("passwordReset") === "1";
   const invitationAccepted = searchParams.get("invitationAccepted") === "1";
+  const registrationConfirmed = searchParams.get("registrationConfirmed") === "1";
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -111,6 +112,15 @@ const SignInContent = () => {
             className="mt-6 rounded-xl border border-[#1F6F78]/30 bg-[#1F6F78]/10 px-3 py-2 text-sm text-[#1F6F78]"
           >
             {t("auth.invitationAccepted")}
+          </p>
+        ) : null}
+
+        {registrationConfirmed ? (
+          <p
+            role="status"
+            className="mt-6 rounded-xl border border-[#1F6F78]/30 bg-[#1F6F78]/10 px-3 py-2 text-sm text-[#1F6F78]"
+          >
+            {t("auth.registrationConfirmed")}
           </p>
         ) : null}
 

@@ -8,6 +8,7 @@ import { prisma } from "../../../utils/db";
 import { describeSendFailure } from "../../../utils/email";
 import { sendInvitation } from "../../../utils/invitation";
 import { ensureDefaultCreator } from "../../../utils/default-creator";
+import { purgeExpiredSelfRegistrations } from "../../../utils/self-registration";
 import { isAdminUser } from "./admin-helpers";
 
 export const runtime = "nodejs";
@@ -87,6 +88,14 @@ export const GET = async (request: NextRequest) => {
 
     await ensureDefaultCreator();
 
+    // Story 19.5: awaited, so the list never shows a registration whose links have all expired. A
+    // failure must never break the list.
+    try {
+      await purgeExpiredSelfRegistrations();
+    } catch (error) {
+      console.error("self-registration: purge failed", describeSendFailure(error));
+    }
+
     const users = await prisma.user.findMany({
       orderBy: {
         createdAt: "desc",
@@ -99,6 +108,9 @@ export const GET = async (request: NextRequest) => {
         isActive: true,
         invitationPending: true,
         preferredLanguage: true,
+        selfRegistered: true,
+        // Story 19.6: id and title only, so the admin list can name and link the trip.
+        registeredViaTrip: { select: { id: true, title: true } },
         createdAt: true,
         updatedAt: true,
       },
@@ -114,6 +126,10 @@ export const GET = async (request: NextRequest) => {
           isActive: user.isActive,
           invitationPending: user.invitationPending,
           preferredLanguage: user.preferredLanguage,
+          selfRegistered: user.selfRegistered,
+          registeredViaTrip: user.registeredViaTrip
+            ? { id: user.registeredViaTrip.id, title: user.registeredViaTrip.title }
+            : null,
           createdAt: user.createdAt.toISOString(),
           updatedAt: user.updatedAt.toISOString(),
         })),

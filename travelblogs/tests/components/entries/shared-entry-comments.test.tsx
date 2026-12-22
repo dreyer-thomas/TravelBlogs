@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import SharedEntryComments from "../../../src/components/entries/shared-entry-comments";
 import { LocaleProvider } from "../../../src/utils/locale-context";
@@ -13,6 +13,11 @@ vi.mock("next/link", () => ({
       {children}
     </a>
   ),
+}));
+
+const pushMock = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock, replace: vi.fn(), refresh: vi.fn() }),
 }));
 
 type Comment = {
@@ -65,12 +70,16 @@ describe("SharedEntryComments", () => {
       if (url.endsWith("/api/trips/share/tok-1/entries/entry-1/comments")) {
         return respond();
       }
+      if (url.endsWith("/api/trips/share/tok-1/join")) {
+        return json({ data: { tripId: "trip-1", joined: true }, error: null });
+      }
       return json({ data: null, error: { code: "NOT_FOUND", message: "nope" } }, 404);
     }) as typeof fetch;
   });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    pushMock.mockReset();
   });
 
   it("loads from the share comments API, never the authenticated one", async () => {
@@ -115,19 +124,28 @@ describe("SharedEntryComments", () => {
     respond = () => json({ data: null, error: { code: "X", message: "x" } }, 500);
     renderShared("anonymous");
     expect(await screen.findByText("Comments could not be loaded.")).toBeInTheDocument();
-    expect(screen.getByText("Sign in to comment.")).toBeInTheDocument();
+    expect(screen.getByText("Sign in or create an account to comment.")).toBeInTheDocument();
   });
 
   it("invites an anonymous visitor to sign in and come back to this share page", async () => {
     renderShared("anonymous");
     await screen.findByText("No comments yet.");
-    expect(screen.getByText("Sign in to comment.")).toBeInTheDocument();
+    expect(screen.getByText("Sign in or create an account to comment.")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Sign in" });
     expect(link).toHaveAttribute(
       "href",
       `/sign-in?callbackUrl=${encodeURIComponent("/trips/share/tok-1/entries/entry-1")}`,
     );
     expect(screen.queryByRole("link", { name: "Open in TravelBlogs to comment" })).toBeNull();
+  });
+
+  it("offers an anonymous visitor to create an account through this share link (Story 19.5)", async () => {
+    renderShared("anonymous");
+    await screen.findByText("No comments yet.");
+    expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute(
+      "href",
+      "/trips/share/tok-1/register",
+    );
   });
 
   it("links a member to the entry in the app, without the sign-in prompt", async () => {
@@ -137,14 +155,18 @@ describe("SharedEntryComments", () => {
       "href",
       "/entries/entry-1",
     );
-    expect(screen.queryByText("Sign in to comment.")).toBeNull();
+    expect(screen.queryByText("Sign in or create an account to comment.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Join this trip" })).toBeNull();
   });
 
-  it("shows neither prompt nor link to a signed-in visitor without access", async () => {
+  it("offers a signed-in visitor without access to join, then opens the entry (Story 19.5)", async () => {
     renderShared("signedIn");
     await screen.findByText("No comments yet.");
-    expect(screen.queryByText("Sign in to comment.")).toBeNull();
+    expect(screen.queryByText("Sign in or create an account to comment.")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Join this trip" }));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/entries/entry-1"));
+    expect(requestedUrls).toContain("/api/trips/share/tok-1/join");
   });
 
   it("never renders a comment form", async () => {
@@ -191,7 +213,10 @@ describe("SharedEntryComments", () => {
 
   it("speaks German", async () => {
     renderShared("anonymous", "de");
-    expect(await screen.findByText("Melde dich an, um zu kommentieren.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Melde dich an oder lege ein Konto an, um zu kommentieren."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Anmelden" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Konto anlegen" })).toBeInTheDocument();
   });
 });

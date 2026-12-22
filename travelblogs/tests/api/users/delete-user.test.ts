@@ -40,6 +40,9 @@ describe("DELETE /api/users/[id]", () => {
 
   beforeEach(async () => {
     getToken.mockReset();
+    await prisma.comment.deleteMany();
+    await prisma.accountToken.deleteMany();
+    await prisma.entry.deleteMany();
     await prisma.tripAccess.deleteMany();
     await prisma.trip.deleteMany();
     await prisma.user.deleteMany();
@@ -278,5 +281,131 @@ describe("DELETE /api/users/[id]", () => {
 
     expect(response.status).toBe(404);
     expect(body.error.code).toBe("NOT_FOUND");
+  });
+  describe("comments (Story 19.6)", () => {
+    const createUser = (email: string, name: string) =>
+      prisma.user.create({
+        data: { email, name, role: "viewer", passwordHash: "hash" },
+      });
+
+    const seedEntry = async () => {
+      const owner = await createUser("owner@example.com", "Owner");
+      const trip = await prisma.trip.create({
+        data: {
+          title: "Commented Trip",
+          startDate: new Date("2025-06-01"),
+          endDate: new Date("2025-06-05"),
+          ownerId: owner.id,
+        },
+      });
+      const entry = await prisma.entry.create({
+        data: { tripId: trip.id, title: "Day 1", text: "Hello" },
+      });
+      return { owner, trip, entry };
+    };
+
+    const comment = (
+      entryId: string,
+      authorId: string,
+      text: string,
+      options: { parentId?: string; visibility?: "public" | "private" } = {},
+    ) =>
+      prisma.comment.create({
+        data: {
+          entryId,
+          authorId,
+          text,
+          visibility: options.visibility ?? "public",
+          parentId: options.parentId ?? null,
+        },
+      });
+
+    const remainingTexts = async () =>
+      (await prisma.comment.findMany({ orderBy: { text: "asc" } })).map(
+        (row) => row.text,
+      );
+
+    const deleteUser = (id: string) =>
+      del(new Request(`http://localhost/api/users/${id}`, { method: "DELETE" }), {
+        params: { id },
+      });
+
+    it("deletes the user's comments and the replies under them, and nothing else", async () => {
+      getToken.mockResolvedValue({ sub: "creator" });
+      const { owner, trip, entry } = await seedEntry();
+      const reader = await createUser("reader@example.com", "Reader");
+      const other = await createUser("other@example.com", "Other");
+      await prisma.tripAccess.create({ data: { tripId: trip.id, userId: reader.id } });
+      await prisma.accountToken.create({
+        data: {
+          userId: reader.id,
+          type: "reset",
+          tokenHash: "reader-token-hash",
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      });
+
+      const c1 = await comment(entry.id, reader.id, "c1 reader public");
+      await comment(entry.id, reader.id, "c2 reader private", { visibility: "private" });
+      await comment(entry.id, owner.id, "r1 owner reply to reader", { parentId: c1.id });
+      const c3 = await comment(entry.id, other.id, "c3 other public");
+      await comment(entry.id, owner.id, "r3 owner reply to other", { parentId: c3.id });
+      await comment(entry.id, owner.id, "c4 owner own comment");
+
+      const response = await deleteUser(reader.id);
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body).toEqual({ data: { id: reader.id }, error: null });
+      expect(await remainingTexts()).toEqual([
+        "c3 other public",
+        "c4 owner own comment",
+        "r3 owner reply to other",
+      ]);
+      expect(await prisma.tripAccess.count({ where: { userId: reader.id } })).toBe(0);
+      expect(await prisma.accountToken.count({ where: { userId: reader.id } })).toBe(0);
+      expect(await prisma.entry.count({ where: { id: entry.id } })).toBe(1);
+    });
+
+    it("deleting a contributor removes only their replies, not the comments they answered", async () => {
+      getToken.mockResolvedValue({ sub: "creator" });
+      const { trip, entry } = await seedEntry();
+      const reader = await createUser("reader@example.com", "Reader");
+      const contributor = await createUser("contributor@example.com", "Contributor");
+      await prisma.tripAccess.create({
+        data: { tripId: trip.id, userId: contributor.id, canContribute: true },
+      });
+
+      const c1 = await comment(entry.id, reader.id, "c1 reader question");
+      await comment(entry.id, contributor.id, "r1 contributor answer", { parentId: c1.id });
+
+      const response = await deleteUser(contributor.id);
+
+      expect(response.status).toBe(200);
+      expect(await remainingTexts()).toEqual(["c1 reader question"]);
+    });
+
+    it("deletes a self-registered reader without touching the trip they registered through", async () => {
+      getToken.mockResolvedValue({ sub: "creator" });
+      const { trip, entry } = await seedEntry();
+      const reader = await prisma.user.create({
+        data: {
+          email: "self@example.com",
+          name: "Self",
+          role: "viewer",
+          passwordHash: "hash",
+          selfRegistered: true,
+          registeredViaTripId: trip.id,
+        },
+      });
+      await comment(entry.id, reader.id, "spam");
+
+      const response = await deleteUser(reader.id);
+
+      expect(response.status).toBe(200);
+      expect(await prisma.user.findUnique({ where: { id: reader.id } })).toBeNull();
+      expect(await prisma.trip.count({ where: { id: trip.id } })).toBe(1);
+      expect(await remainingTexts()).toEqual([]);
+    });
   });
 });

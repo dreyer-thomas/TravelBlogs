@@ -3,6 +3,7 @@ import { getToken } from "next-auth/jwt";
 import { z } from "zod";
 
 import { prisma } from "../../../../utils/db";
+import { describeSendFailure } from "../../../../utils/email";
 import {
   countActiveAdmins,
   isAdminRole,
@@ -218,6 +219,8 @@ export const DELETE = async (
       );
     }
 
+    // The schema cascades do the rest (Story 19.6): trip access, account tokens, the user's comments
+    // and, through `Comment.parentId`, every reply under those comments. No hand-written deletes.
     const deleted = await prisma.user.delete({
       where: { id },
       select: { id: true },
@@ -231,7 +234,8 @@ export const DELETE = async (
       { status: 200 },
     );
   } catch (error) {
-    console.error("Failed to delete user", error);
+    // Not the raw error: a Prisma error's `meta` can carry ids or an address.
+    console.error("Failed to delete user", describeSendFailure(error));
     return jsonError(500, "INTERNAL_SERVER_ERROR", "Unable to delete user.");
   }
 };

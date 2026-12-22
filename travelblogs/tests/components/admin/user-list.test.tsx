@@ -14,6 +14,8 @@ const baseUser = {
   isActive: true,
   preferredLanguage: "de" as const,
   invitationPending: false,
+  selfRegistered: false,
+  registeredViaTrip: null as { id: string; title: string } | null,
   createdAt: "2025-01-01T12:00:00.000Z",
 };
 
@@ -452,6 +454,27 @@ describe("UserList invitations", () => {
     expect(buttons[0].closest("article")).toHaveTextContent("Pending User");
   });
 
+  it("offers no resend to a pending self-registration (Story 19.5)", () => {
+    renderWithProvider(
+      <UserList
+        users={[
+          {
+            ...pendingUser,
+            id: "self-1",
+            name: "Self Registered",
+            selfRegistered: true,
+            registeredViaTrip: { id: "trip-1", title: "Norway" },
+          },
+        ]}
+      />,
+    );
+
+    const row = screen.getByText("Self Registered").closest("article")!;
+    expect(row).toHaveTextContent("Invitation pending");
+    expect(row).toHaveTextContent("Self-registered");
+    expect(screen.queryByRole("button", { name: "Resend invitation" })).toBeNull();
+  });
+
   it("posts to the invitations endpoint and confirms on 201", async () => {
     const fetchMock = vi
       .fn()
@@ -574,5 +597,63 @@ describe("UserList invitations", () => {
     fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
 
     expect(screen.queryByText("Invitation sent.")).toBeNull();
+  });
+});
+
+describe("UserList self-registration (Story 19.6)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const selfRegisteredUser = {
+    ...baseUser,
+    id: "self-1",
+    email: "self@example.com",
+    name: "Self Reader",
+    selfRegistered: true,
+    registeredViaTrip: { id: "trip/1", title: "Iceland <2026>" },
+  };
+
+  const orphanUser = {
+    ...baseUser,
+    id: "orphan-1",
+    email: "orphan@example.com",
+    name: "Orphan Reader",
+    selfRegistered: true,
+    registeredViaTrip: null,
+  };
+
+  it("marks self-registered accounts with the trip they came through", () => {
+    renderWithProvider(
+      <UserList users={[selfRegisteredUser, orphanUser, baseUser]} />,
+    );
+
+    expect(screen.getAllByText("Self-registered")).toHaveLength(2);
+
+    const selfRow = screen.getByText("Self Reader").closest("article")!;
+    expect(selfRow).toHaveTextContent("Self-registered");
+    const link = screen.getByRole("link", { name: "Iceland <2026>" });
+    expect(link).toHaveAttribute("href", "/trips/trip%2F1");
+    expect(selfRow).toContainElement(link);
+    expect(selfRow).toHaveTextContent("via Iceland <2026>");
+
+    const orphanRow = screen.getByText("Orphan Reader").closest("article")!;
+    expect(orphanRow).toHaveTextContent("via a deleted trip");
+
+    const plainRow = screen.getByText("Viewer User").closest("article")!;
+    expect(plainRow).not.toHaveTextContent("Self-registered");
+  });
+
+  it("warns that comments and their replies are deleted with the user", () => {
+    renderWithProvider(<UserList users={[selfRegisteredUser]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit user" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete user" }));
+
+    expect(
+      screen.getByText(
+        "Delete this user? Their comments and all replies to them are deleted too. This cannot be undone.",
+      ),
+    ).toBeInTheDocument();
   });
 });

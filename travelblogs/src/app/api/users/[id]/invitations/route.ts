@@ -76,6 +76,7 @@ export const POST = async (
         name: true,
         isActive: true,
         invitationPending: true,
+        selfRegistered: true,
         preferredLanguage: true,
       },
     });
@@ -95,6 +96,15 @@ export const POST = async (
         409,
         "INVITATION_NOT_PENDING",
         "This user has already accepted the invitation.",
+      );
+    }
+    if (user.selfRegistered) {
+      // Story 19.5: an invite link would activate the account without the trip access its own
+      // signup link grants, and outlive a revoked share link.
+      return jsonError(
+        409,
+        "SELF_REGISTERED",
+        "This account registered itself; it confirms through its own link.",
       );
     }
     if (!user.isActive) {

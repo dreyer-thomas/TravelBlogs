@@ -53,6 +53,15 @@ describe("/set-password page", () => {
     expect(screen.getByLabelText("New password")).toBeInTheDocument();
   });
 
+  it("shows the confirmation heading for a signup token (Story 19.5)", async () => {
+    findUsableAccountToken.mockResolvedValue({ id: "t1", userId: "u1", type: "signup", tripId: "trip-1" });
+    await renderPage(TOKEN);
+
+    expect(screen.getByRole("heading", { name: "Confirm your account" })).toBeInTheDocument();
+    expect(screen.getByText("Choose a password to finish your registration.")).toBeInTheDocument();
+    expect(screen.getByLabelText("New password")).toBeInTheDocument();
+  });
+
   it("shows the invalid state for an unusable token", async () => {
     findUsableAccountToken.mockResolvedValue(null);
     await renderPage(TOKEN);

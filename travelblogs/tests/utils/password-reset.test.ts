@@ -156,4 +156,38 @@ describe("requestPasswordReset", () => {
     expect(consoleError).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain("viewer@example.com");
   });
+
+  it("sends nothing to an unconfirmed self-registration (Story 19.5)", async () => {
+    await prisma.user.create({
+      data: {
+        email: "pending@example.com",
+        name: "Pending",
+        role: "viewer",
+        passwordHash: "hash",
+        invitationPending: true,
+        selfRegistered: true,
+      },
+    });
+
+    await requestPasswordReset("pending@example.com");
+
+    expect(getEmailOutbox()).toHaveLength(0);
+    expect(await prisma.accountToken.count()).toBe(0);
+  });
+
+  it("still sends a reset to an admin-invited pending account", async () => {
+    await prisma.user.create({
+      data: {
+        email: "invited@example.com",
+        name: "Invited",
+        role: "viewer",
+        passwordHash: "hash",
+        invitationPending: true,
+      },
+    });
+
+    await requestPasswordReset("invited@example.com");
+
+    expect(getEmailOutbox()).toHaveLength(1);
+  });
 });

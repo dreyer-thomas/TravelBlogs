@@ -8,6 +8,8 @@ import TripOverview from "../../../../components/trips/trip-overview";
 import SharedTripGuard from "../../../../components/trips/shared-trip-guard";
 import SharedTripError from "../../../../components/trips/shared-trip-error";
 import ViewBeacon from "../../../../components/trips/view-beacon";
+import ShareJoinPrompt from "../../../../components/trips/share-join-prompt";
+import { resolveShareViewer } from "../../../../utils/share-viewer";
 import { getRequestBaseUrl } from "../../../../utils/request-base-url";
 import { authOptions } from "../../../../utils/auth-options";
 import { getLocaleFromAcceptLanguage, getTranslation } from "../../../../utils/i18n";
@@ -139,6 +141,8 @@ const SharedTripPage = async ({
   // Check if user is authenticated - show back link only for logged-in users
   const session = await getServerSession(authOptions);
   const isAuthenticated = !!session?.user?.id;
+  // Story 19.5: anonymous visitors are offered an account, signed-in non-readers can join.
+  const viewer = await resolveShareViewer(data.trip.id, session?.user?.id ?? null);
 
   return (
     <SharedTripGuard token={token}>
@@ -149,6 +153,7 @@ const SharedTripPage = async ({
         entryLinkBase={`/trips/share/${token}/entries`}
         backToTripsHref={isAuthenticated ? "/trips" : undefined}
         mapHref={`/trips/share/${token}/map`}
+        headerSlot={<ShareJoinPrompt token={token} viewer={viewer} />}
       />
     </SharedTripGuard>
   );

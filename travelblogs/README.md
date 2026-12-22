@@ -163,8 +163,8 @@ Lets Encrypt certificates expire every 90 days. Plan regular renewals and update
 
 ### Outgoing email
 
-TravelBlogs sends account mails (password reset, invitation, trip-access notice) and comment
-notices (new comment, reply) over SMTP in
+TravelBlogs sends account mails (password reset, invitation, trip-access notice, registration
+confirmation, "account exists" notice) and comment notices (new comment, reply) over SMTP in
 production. Any other `NODE_ENV` (development, test, staging, unset) never opens a connection: mail
 goes into an in-memory outbox instead, whatever SMTP variables are set.
 
@@ -251,6 +251,38 @@ comment; a failure shows only as one `comment-notice: comment mail not sent` lin
 > the journal says `comment-notice: NEXTAUTH_URL not set`). **Post-deploy check:** comment as a test viewer (public and private) and confirm the
 > owner mails; reply and confirm the test account's mail; comment on your own trip and confirm no
 > mail arrives; check that `/datenschutz` still shows as published.
+
+**Self-registration from a share link (Story 19.5).** A visitor with a valid share link can choose
+"Create account" on the share trip page or an entry's comment section and enter name and email on
+the public page `/trips/share/<token>/register`. The answer is always "Check your email"; the mail
+then depends on the address. A new address gets a 7-day link to `/set-password` (built from
+`NEXTAUTH_URL`) in the language the visitor was using; setting the password activates the account
+as a viewer of that trip, with no administrator step, and the admin list shows "Self-registered via
+<trip>". An address that already has an account gets an "account exists" mail in that account's
+language with a sign-in link back to the share page; inactive accounts, the env creator and open
+admin invitations get nothing. One mail per address per 5 minutes (in memory, per process).
+Regenerating or revoking the share link stops unused registration links; access already granted
+stays. Signed-in users without access see "Join this trip" on the share pages instead. Unconfirmed
+registrations are deleted after 7 days — the purge runs on each registration and when an
+administrator opens the user list. Failures show only as fixed journal lines
+(`self-registration: registration mail not sent`, `self-registration: NEXTAUTH_URL not set; …`,
+`self-registration: purge failed`), never address, name, trip title, link or token.
+
+> **Release note (Release 2, Stories 19.5 + 19.6).** Deploy only once both stories are done: 19.6
+> rewrites the privacy text for self-registered accounts, which 19.5 then makes true. 19.6 adds a
+> migration (`selfRegistered` / `registeredViaTripId` on `User`), so run `npx prisma migrate deploy`
+> after `scripts/deploy.sh`. 19.6 adds no environment variable; self-registered accounts are covered
+> by `SITE_PRIVACY_LEGAL_BASIS_ACCOUNT`. Review the new Account data and Emails text on
+> `/datenschutz` before deploying. Deleting a user in `/admin/users` deletes their comments and every
+> reply under them (schema cascade). Release 2 ships **two migrations**
+> (`20261222210000_add_user_self_registration` from 19.6, `20261222220000_add_signup_token` from
+> 19.5); `npx prisma migrate deploy` applies both. 19.5 adds the public page
+> `/trips/share/<token>/register`, the registration and "account exists" mails, and no environment
+> variable. **Post-deploy check:** register a test address through a share link → mail → set
+> password → sign in → you land on the trip and can comment; the admin list shows "Self-registered
+> via <trip>". Register again with an existing address → "account exists" mail. Regenerate the share
+> link → an unused registration link stops working while the test account keeps access. Signed in as
+> another user without access → "Join this trip" works. `/datenschutz` still shows as published.
 
 ## Learn More
 

@@ -99,6 +99,20 @@ describe("SetPasswordForm", () => {
     );
   });
 
+  it("sends a confirmed self-registration to sign-in with the trip as target (Story 19.5)", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, { data: { type: "signup", tripId: "trip-7" }, error: null }),
+    );
+    renderForm();
+    fill("NewPass456!", "NewPass456!");
+
+    await vi.waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(
+        `/sign-in?registrationConfirmed=1&callbackUrl=${encodeURIComponent("/trips/trip-7")}`,
+      ),
+    );
+  });
+
   it("falls back to the reset notice when the success body cannot be read", async () => {
     fetchMock.mockResolvedValue(new Response("not json", { status: 200 }));
     renderForm();

@@ -22,7 +22,7 @@ const formatValidationError = (error: z.ZodError) => {
 };
 
 /**
- * Sets a password from a reset (18.2) or invitation (18.3) link. The token travels in the body, never
+ * Sets a password from a reset (18.2), invitation (18.3) or self-registration (19.5) link. The token travels in the body, never
  * the URL path. No session is created - the user signs in afterwards.
  */
 export const POST = async (request: Request) => {
@@ -43,7 +43,10 @@ export const POST = async (request: Request) => {
     if (!result.ok) {
       return jsonError(400, "TOKEN_INVALID", "This link is no longer valid.");
     }
-    return NextResponse.json({ data: { type: result.type }, error: null }, { status: 200 });
+    // `tripId` only for a signup (Story 19.5): the client sends the new reader to that trip.
+    const data =
+      result.type === "signup" ? { type: result.type, tripId: result.tripId } : { type: result.type };
+    return NextResponse.json({ data, error: null }, { status: 200 });
   } catch (error) {
     // Fixed text plus the error code only: the error could carry query parameters (the token).
     const code =

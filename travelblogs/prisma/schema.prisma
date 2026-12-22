@@ -27,17 +27,25 @@ model User {
   mustChangePassword Boolean @default(false)
   invitationPending  Boolean @default(false)
   preferredLanguage PreferredLanguage @default(de)
+  // Story 19.6: set by self-registration through a share link (Story 19.5). Two fields, because
+  // deleting the trip nulls the trip id but the account must stay recognizable as self-registered.
+  selfRegistered      Boolean @default(false)
+  registeredViaTripId String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  registeredViaTrip Trip? @relation("SelfRegistrations", fields: [registeredViaTripId], references: [id], onDelete: SetNull)
   tripAccesses TripAccess[]
   accountTokens AccountToken[]
   comments     Comment[]
+
+  @@index([registeredViaTripId])
 }
 
 enum AccountTokenType {
   reset
   invite
+  signup
 }
 
 model AccountToken {
@@ -48,10 +56,15 @@ model AccountToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime         @default(now())
+  // Story 19.5: the trip a `signup` token joins. Null for reset/invite. Deleting the trip deletes
+  // its open signup links.
+  tripId    String?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trip Trip? @relation(fields: [tripId], references: [id], onDelete: Cascade)
 
   @@index([userId, type])
+  @@index([tripId])
 }
 
 model Trip {
@@ -69,6 +82,8 @@ model Trip {
   shareLink     TripShareLink?
   tripAccesses  TripAccess[]
   views         TripView[]
+  selfRegisteredUsers User[] @relation("SelfRegistrations")
+  accountTokens AccountToken[]
 }
 
 model Entry {

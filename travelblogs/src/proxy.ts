@@ -13,10 +13,12 @@ const publicTripEntryView = (pathname: string) => {
     if (segments.length === 3) {
       return true;
     }
-    // Allow /trips/share/{token}/map and /trips/share/{token}/opengraph-image
+    // Allow /trips/share/{token}/map, /opengraph-image and /register (Story 19.5)
     if (
       segments.length === 4 &&
-      (segments[3] === "map" || segments[3] === "opengraph-image")
+      (segments[3] === "map" ||
+        segments[3] === "opengraph-image" ||
+        segments[3] === "register")
     ) {
       return true;
     }
