@@ -12,8 +12,6 @@ type ShareViewer = "anonymous" | "member" | "signedIn";
 type ShareJoinPromptProps = {
   token: string;
   viewer: ShareViewer;
-  /** Where to go after joining; defaults to the trip in the app. */
-  redirectTo?: string;
   /** Where "Sign in" returns to; defaults to the share trip page. */
   signInCallbackUrl?: string;
   /** Overrides the anonymous prompt text (the comment section words it for commenting). */
@@ -31,15 +29,7 @@ const secondaryButtonClass =
   "inline-flex rounded-full border border-[#1F6F78] px-5 py-2 text-sm font-semibold text-[#1F6F78] transition hover:-translate-y-0.5 hover:shadow-md";
 
 /** The signed-in half: only this part needs the router. */
-const JoinButton = ({
-  token,
-  redirectTo,
-  frameClass,
-}: {
-  token: string;
-  redirectTo?: string;
-  frameClass: string;
-}) => {
+const JoinButton = ({ token, frameClass }: { token: string; frameClass: string }) => {
   const { t } = useTranslation();
   const router = useRouter();
   const [joining, setJoining] = useState(false);
@@ -50,11 +40,9 @@ const JoinButton = ({
     setJoining(true);
     try {
       const response = await fetch(`/api/trips/share/${token}/join`, { method: "POST" });
-      const body = (await response.json().catch(() => null)) as {
-        data?: { tripId?: string };
-      } | null;
-      if (response.ok && body?.data?.tripId) {
-        router.push(redirectTo ?? `/trips/${body.data.tripId}`);
+      if (response.ok) {
+        // Stay on this page: rendered again, it shows the reader the comment form.
+        router.refresh();
         return;
       }
       if (response.status === 401) {
@@ -95,7 +83,6 @@ const JoinButton = ({
 const ShareJoinPrompt = ({
   token,
   viewer,
-  redirectTo,
   signInCallbackUrl,
   anonymousPromptKey = "share.join.anonymousPrompt",
   createAccountKey = "share.join.createAccount",
@@ -113,7 +100,7 @@ const ShareJoinPrompt = ({
     : "space-y-3 rounded-2xl border border-black/10 bg-white p-5 shadow-sm";
 
   if (viewer === "signedIn") {
-    return <JoinButton token={token} redirectTo={redirectTo} frameClass={frameClass} />;
+    return <JoinButton token={token} frameClass={frameClass} />;
   }
 
   const signInHref = `/sign-in?callbackUrl=${encodeURIComponent(

@@ -131,7 +131,7 @@ describe('i18n utilities', () => {
       'visibilityLabel', 'visibilityPublic', 'visibilityPublicHint', 'visibilityPrivate',
       'visibilityPrivateHint', 'privateBadge', 'authorFallback', 'errorEmpty', 'errorTooLong',
       'errorGeneric', 'errorSignedOut', 'errorForbidden',
-      'shareSignInPrompt', 'shareSignIn', 'shareOpenInApp',
+      'shareSignInPrompt', 'shareSignIn', 'shareCreateAccount',
       'reply', 'replyLabel', 'replySubmit', 'replyCancel', 'replyVisibleToEveryone',
       'replyVisibleToAuthors', 'errorReplyGone', 'badgeTripAuthor', 'badgeCoAuthor', 'delete',
       'deleteTitle', 'deleteConfirm', 'deleteConfirmWithReplies', 'deleteCancel', 'deleting',

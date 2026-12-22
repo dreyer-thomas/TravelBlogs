@@ -33,8 +33,8 @@ const accountExists = async (userId: string) =>
 /**
  * Who may open a trip's entries and their comments: an active account that owns the trip, or that
  * `hasTripAccess` admits (administrators, the owning creator, invited users). The single rule for
- * /api/entries/[id]/comments, DELETE /api/comments/[id] and the share page's "Open in TravelBlogs"
- * link. Decided from the database, never from the JWT role.
+ * /api/entries/[id]/comments, DELETE /api/comments/[id] and the share page's
+ * comment form for readers. Decided from the database, never from the JWT role.
  */
 export const canViewTripAsUser = async (
   tripId: string,
@@ -110,8 +110,8 @@ export const buildPublicCommentsWhere = (
 });
 
 /**
- * How the share page treats a signed-in visitor: "member" may open the entry in the app (the same
- * people /api/entries/[id]/comments lets in), "signedIn" may not. Decided from the database, never
+ * How the share page treats a signed-in visitor: "member" gets the comment form (the same people
+ * /api/entries/[id]/comments lets in), "signedIn" is offered to join the trip. Decided from the database, never
  * from the JWT role.
  */
 export type ShareViewerState = "anonymous" | "member" | "signedIn";

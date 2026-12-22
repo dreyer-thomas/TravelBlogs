@@ -7,8 +7,9 @@ import ShareJoinPrompt from "../../../src/components/trips/share-join-prompt";
 import { LocaleProvider } from "../../../src/utils/locale-context";
 
 const push = vi.hoisted(() => vi.fn());
+const refresh = vi.hoisted(() => vi.fn());
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 vi.mock("next/link", () => ({
   default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => (
     <a href={href} className={className}>
@@ -25,6 +26,7 @@ describe("ShareJoinPrompt (Story 19.5)", () => {
 
   beforeEach(() => {
     push.mockReset();
+    refresh.mockReset();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
   });
@@ -68,7 +70,7 @@ describe("ShareJoinPrompt (Story 19.5)", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("joins a signed-in visitor and opens the trip", async () => {
+  it("joins a signed-in visitor and reloads the page", async () => {
     fetchMock.mockResolvedValue(json(200, { data: { tripId: "trip-9", joined: true }, error: null }));
     renderPrompt({ viewer: "signedIn" });
     expect(screen.getByText("You are signed in but not yet a reader of this trip.")).toBeInTheDocument();
@@ -77,15 +79,9 @@ describe("ShareJoinPrompt (Story 19.5)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join this trip" }));
 
     expect(screen.getByRole("button", { name: "Joining…" })).toBeDisabled();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/trips/trip-9"));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(push).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledWith("/api/trips/share/tok-1/join", { method: "POST" });
-  });
-
-  it("goes to redirectTo when given", async () => {
-    fetchMock.mockResolvedValue(json(200, { data: { tripId: "trip-9", joined: false }, error: null }));
-    renderPrompt({ viewer: "signedIn", redirectTo: "/entries/e-1" });
-    fireEvent.click(screen.getByRole("button", { name: "Join this trip" }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/entries/e-1"));
   });
 
   it("explains a revoked link and other failures", async () => {
@@ -99,7 +95,7 @@ describe("ShareJoinPrompt (Story 19.5)", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("You could not join this trip."),
     );
-    expect(push).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Join this trip" })).not.toBeDisabled();
   });
 

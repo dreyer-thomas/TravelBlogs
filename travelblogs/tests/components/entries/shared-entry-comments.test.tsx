@@ -16,8 +16,9 @@ vi.mock("next/link", () => ({
 }));
 
 const pushMock = vi.hoisted(() => vi.fn());
+const refreshMock = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock, replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: pushMock, replace: vi.fn(), refresh: refreshMock }),
 }));
 
 type Comment = {
@@ -70,6 +71,15 @@ describe("SharedEntryComments", () => {
       if (url.endsWith("/api/trips/share/tok-1/entries/entry-1/comments")) {
         return respond();
       }
+      if (url.endsWith("/api/entries/entry-1/comments")) {
+        return json({
+          data: {
+            comments: [comment({ id: "c-9", text: "Member view" })],
+            viewer: { id: "reader-a", canReply: false, canModerate: false },
+          },
+          error: null,
+        });
+      }
       if (url.endsWith("/api/trips/share/tok-1/join")) {
         return json({ data: { tripId: "trip-1", joined: true }, error: null });
       }
@@ -80,12 +90,17 @@ describe("SharedEntryComments", () => {
   afterEach(() => {
     globalThis.fetch = originalFetch;
     pushMock.mockReset();
+    refreshMock.mockReset();
   });
 
-  it("loads from the share comments API, never the authenticated one", async () => {
-    renderShared("member");
-    await screen.findByText("No comments yet.");
-    expect(requestedUrls).toEqual(["/api/trips/share/tok-1/entries/entry-1/comments"]);
+  it("loads from the share comments API, never the authenticated one, for non-readers", async () => {
+    for (const viewer of ["anonymous", "signedIn"] as const) {
+      requestedUrls = [];
+      const { unmount } = renderShared(viewer);
+      await screen.findByText("No comments yet.");
+      expect(requestedUrls).toEqual(["/api/trips/share/tok-1/entries/entry-1/comments"]);
+      unmount();
+    }
   });
 
   it("lists comments with author, fallback name and replies, as plain text", async () => {
@@ -148,29 +163,30 @@ describe("SharedEntryComments", () => {
     );
   });
 
-  it("links a member to the entry in the app, without the sign-in prompt", async () => {
-    renderShared("member");
-    await screen.findByText("No comments yet.");
-    expect(screen.getByRole("link", { name: "Open in TravelBlogs to comment" })).toHaveAttribute(
-      "href",
-      "/entries/entry-1",
-    );
+  it("gives a reader of the trip the comment form right here, without any prompt", async () => {
+    const { container } = renderShared("member");
+    expect(await screen.findByText("Member view")).toBeInTheDocument();
+    expect(requestedUrls).toContain("/api/entries/entry-1/comments");
+    expect(requestedUrls).not.toContain("/api/trips/share/tok-1/entries/entry-1/comments");
+    expect(container.querySelector("textarea")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Open in TravelBlogs to comment" })).toBeNull();
     expect(screen.queryByText("Sign in or create an account to comment.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Join this trip" })).toBeNull();
   });
 
-  it("offers a signed-in visitor without access to join, then opens the entry (Story 19.5)", async () => {
+  it("offers a signed-in visitor without access to join, then reloads this page (Story 19.5)", async () => {
     renderShared("signedIn");
     await screen.findByText("No comments yet.");
     expect(screen.queryByText("Sign in or create an account to comment.")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Join this trip" }));
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/entries/entry-1"));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+    expect(pushMock).not.toHaveBeenCalled();
     expect(requestedUrls).toContain("/api/trips/share/tok-1/join");
   });
 
-  it("never renders a comment form", async () => {
-    for (const viewer of ["anonymous", "member", "signedIn"] as const) {
+  it("never renders a comment form for visitors who cannot comment", async () => {
+    for (const viewer of ["anonymous", "signedIn"] as const) {
       const { container, unmount } = renderShared(viewer);
       await screen.findByText("No comments yet.");
       expect(container.querySelector("form")).toBeNull();
@@ -203,7 +219,7 @@ describe("SharedEntryComments", () => {
         },
         error: null,
       });
-    renderShared("member");
+    renderShared("anonymous");
     await screen.findByText("Owner answer");
     expect(screen.getByText("Trip author")).toBeInTheDocument();
     expect(screen.getByText("Co-author")).toBeInTheDocument();
