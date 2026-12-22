@@ -1648,7 +1648,7 @@ describe("EntryReader", () => {
       expect(screen.getByText("comments-here")).toBeInTheDocument();
     });
 
-    it("never renders the comments slot on the shared view", () => {
+    it("renders the comments slot on the shared view (Story 19.2)", () => {
       render(
         <LocaleProvider>
           <EntryReader
@@ -1658,7 +1658,7 @@ describe("EntryReader", () => {
           />
         </LocaleProvider>,
       );
-      expect(screen.queryByText("comments-here")).not.toBeInTheDocument();
+      expect(screen.getByText("comments-here")).toBeInTheDocument();
     });
   });
 });

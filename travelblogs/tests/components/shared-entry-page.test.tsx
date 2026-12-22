@@ -29,6 +29,29 @@ vi.mock("../../src/components/trips/shared-trip-guard", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
+const getServerSessionMock = vi.hoisted(() => vi.fn());
+const getShareViewerStateMock = vi.hoisted(() => vi.fn());
+
+vi.mock("next-auth", () => ({
+  getServerSession: getServerSessionMock,
+}));
+
+vi.mock("../../src/utils/auth-options", () => ({
+  authOptions: {},
+}));
+
+vi.mock("../../src/utils/comments", () => ({
+  getShareViewerState: getShareViewerStateMock,
+}));
+
+vi.mock("../../src/components/entries/shared-entry-comments", () => ({
+  default: (props: { token: string; entryId: string; viewer: string }) => (
+    <div data-testid="shared-comments">
+      {`${props.token}|${props.entryId}|${props.viewer}`}
+    </div>
+  ),
+}));
+
 const notFoundMock = vi.fn(() => {
   throw new Error("NOT_FOUND");
 });
@@ -55,6 +78,78 @@ describe("SharedEntryPage", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     notFoundMock.mockClear();
+    getServerSessionMock.mockReset();
+    getShareViewerStateMock.mockReset();
+  });
+
+  describe("comment section (Story 19.2)", () => {
+    const stubEntry = () =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              data: {
+                id: "entry-7",
+                tripId: "trip-7",
+                title: "Harbour walk",
+                text: "Body",
+                createdAt: "2025-05-03T00:00:00.000Z",
+                media: [],
+              },
+              error: null,
+            }),
+            { status: 200 },
+          ),
+        ),
+      );
+
+    const renderPage = async () => {
+      const { default: SharedEntryPage } = await import(
+        "../../src/app/trips/share/[token]/entries/[entryId]/page"
+      );
+      const element = await SharedEntryPage({
+        params: { token: "token-7", entryId: "entry-7" },
+      });
+      render(<LocaleProvider>{element}</LocaleProvider>);
+      return screen.getByTestId("shared-comments").textContent;
+    };
+
+    it("treats a visitor without a session as anonymous", async () => {
+      stubEntry();
+      getServerSessionMock.mockResolvedValue(null);
+      expect(await renderPage()).toBe("token-7|entry-7|anonymous");
+      expect(getShareViewerStateMock).not.toHaveBeenCalled();
+    });
+
+    it("asks the database whether a signed-in visitor may open the trip", async () => {
+      stubEntry();
+      getServerSessionMock.mockResolvedValue({ user: { id: "user-1" } });
+      getShareViewerStateMock.mockResolvedValue("member");
+      expect(await renderPage()).toBe("token-7|entry-7|member");
+      expect(getShareViewerStateMock).toHaveBeenCalledWith("trip-7", "user-1");
+    });
+
+    it("passes signedIn for a visitor without access", async () => {
+      stubEntry();
+      getServerSessionMock.mockResolvedValue({ user: { id: "user-2" } });
+      getShareViewerStateMock.mockResolvedValue("signedIn");
+      expect(await renderPage()).toBe("token-7|entry-7|signedIn");
+    });
+
+    it("still renders the page when the session lookup fails", async () => {
+      stubEntry();
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      getServerSessionMock.mockRejectedValue(new Error("boom"));
+      expect(await renderPage()).toBe("token-7|entry-7|signedIn");
+      // The entry itself still renders around the (stubbed) comment section.
+      expect(screen.getByRole("heading", { name: "Harbour walk" })).toBeInTheDocument();
+      expect(consoleError).toHaveBeenCalledWith(
+        "Failed to resolve share viewer",
+        expect.any(Error),
+      );
+      consoleError.mockRestore();
+    });
   });
 
   it("calls notFound when the shared entry token is revoked", async () => {

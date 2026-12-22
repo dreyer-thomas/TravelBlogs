@@ -131,6 +131,7 @@ describe('i18n utilities', () => {
       'visibilityLabel', 'visibilityPublic', 'visibilityPublicHint', 'visibilityPrivate',
       'visibilityPrivateHint', 'privateBadge', 'authorFallback', 'errorEmpty', 'errorTooLong',
       'errorGeneric', 'errorSignedOut', 'errorForbidden',
+      'shareSignInPrompt', 'shareSignIn', 'shareOpenInApp',
     ];
 
     it.each(keys)('comments.%s exists in English and German', (key) => {

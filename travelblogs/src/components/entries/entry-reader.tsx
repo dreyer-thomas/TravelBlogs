@@ -29,7 +29,10 @@ type EntryReaderProps = {
   mapHref?: string;
   isSharedView?: boolean;
   heroMapLocations?: EntryLocation[];
-  /** Rendered between the location section and the navigation; never on the share view. */
+  /**
+   * Rendered between the location section and the navigation: the comment form on the entry page
+   * (19.1), the read-only public comments on the share page (19.2).
+   */
   commentsSlot?: ReactNode;
 };
 
@@ -494,7 +497,7 @@ const EntryReader = ({
           </section>
         ) : null}
 
-        {!isSharedView && commentsSlot ? commentsSlot : null}
+        {commentsSlot ?? null}
 
         <nav className="grid gap-4 sm:grid-cols-2">
           {navigation.previousEntryId ? (

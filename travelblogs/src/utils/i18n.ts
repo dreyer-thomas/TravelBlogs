@@ -242,6 +242,9 @@ const translations = {
       errorGeneric: 'Your comment could not be posted. Please try again.',
       errorSignedOut: 'Your session has expired. Please sign in again; your text is kept here until you leave the page.',
       errorForbidden: 'You can no longer comment on this trip.',
+      shareSignInPrompt: 'Sign in to comment.',
+      shareSignIn: 'Sign in',
+      shareOpenInApp: 'Open in TravelBlogs to comment',
     },
     entries: {
       create: 'New Entry',
@@ -942,6 +945,9 @@ const translations = {
       errorGeneric: 'Dein Kommentar konnte nicht gesendet werden. Bitte versuch es erneut.',
       errorSignedOut: 'Deine Sitzung ist abgelaufen. Bitte melde dich neu an; dein Text bleibt hier stehen, bis du die Seite verlässt.',
       errorForbidden: 'Du kannst bei dieser Reise nicht mehr kommentieren.',
+      shareSignInPrompt: 'Melde dich an, um zu kommentieren.',
+      shareSignIn: 'Anmelden',
+      shareOpenInApp: 'In TravelBlogs öffnen und kommentieren',
     },
     entries: {
       create: 'Neuer Eintrag',

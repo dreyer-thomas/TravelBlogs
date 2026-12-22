@@ -116,3 +116,7 @@
 - **Date-formatting tests depend on the machine's time zone.** Five tests (`user-list`, `entry-detail`, `entry-reader` ×2, `trip-overview`) fail outside Europe/Berlin, e.g. in NZDT where 12:00 UTC is already the next day. Pre-existing. Fix: pin `TZ` in the vitest config or make the fixtures time-zone-neutral.
 - **Two pre-existing lint errors** (`no-explicit-any`) in `src/components/admin/trips-restore-dashboard.tsx:60` and `src/types/zip-stream.d.ts:2`.
 - **A comment made only of zero-width characters passes the empty check.** `String.trim()` does not strip U+200B/U+2060, so a visually empty comment can be stored. Cosmetic.
+
+## Deferred from: code review of 19-2-public-comments-on-share-links (2026-12-22)
+
+- The rule "who may view a trip's entry" (active account and owner-with-account or `hasTripAccess`) is implemented twice: `authorize` in `src/app/api/entries/[id]/comments/route.ts` and `getShareViewerState` in `src/utils/comments.ts`. Extract one helper so the share page's "Open in TravelBlogs" link can never point members to a page that rejects them. Good fit for 19.3, which touches both.

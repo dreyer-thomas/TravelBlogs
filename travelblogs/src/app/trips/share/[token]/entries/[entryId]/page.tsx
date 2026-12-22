@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
+import { getServerSession } from "next-auth";
 import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { headers } from "next/headers";
 
+import SharedEntryComments from "../../../../../../components/entries/shared-entry-comments";
 import EntryReader from "../../../../../../components/entries/entry-reader";
 import SharedTripGuard from "../../../../../../components/trips/shared-trip-guard";
 import SharedEntryError from "../../../../../../components/entries/shared-entry-error";
 import ViewBeacon from "../../../../../../components/trips/view-beacon";
+import { authOptions } from "../../../../../../utils/auth-options";
+import {
+  getShareViewerState,
+  type ShareViewerState,
+} from "../../../../../../utils/comments";
 import type { EntryApiData } from "../../../../../../utils/entry-reader";
 import { mapEntryToReader } from "../../../../../../utils/entry-reader";
 import { getRequestBaseUrl } from "../../../../../../utils/request-base-url";
@@ -103,6 +110,24 @@ const loadSharedTripLocations = async (
     data: (body?.data ?? null) as SharedTripResponse["data"],
     error: null,
   };
+};
+
+/**
+ * Who is looking at the share page, for the comment section only (Story 19.2). Any failure means
+ * "signed in, no prompt": the share page must never break because of the comments.
+ */
+const resolveShareViewer = async (tripId: string): Promise<ShareViewerState> => {
+  try {
+    const session = await getServerSession(authOptions);
+    const userId = session?.user?.id;
+    if (!userId) {
+      return "anonymous";
+    }
+    return await getShareViewerState(tripId, userId);
+  } catch (error) {
+    console.error("Failed to resolve share viewer", error);
+    return "signedIn";
+  }
 };
 
 export async function generateMetadata({
@@ -212,6 +237,8 @@ const SharedEntryPage = async ({ params }: SharedEntryPageProps) => {
     }
   }
 
+  const viewer = await resolveShareViewer(data.tripId);
+
   return (
     <SharedTripGuard token={token}>
       <ViewBeacon token={token} entryId={entryId} />
@@ -222,6 +249,9 @@ const SharedEntryPage = async ({ params }: SharedEntryPageProps) => {
         mapHref={`/trips/share/${token}/map`}
         isSharedView
         heroMapLocations={heroMapLocations}
+        commentsSlot={
+          <SharedEntryComments token={token} entryId={entryId} viewer={viewer} />
+        }
       />
     </SharedTripGuard>
   );
