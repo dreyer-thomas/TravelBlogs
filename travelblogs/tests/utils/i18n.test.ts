@@ -125,4 +125,29 @@ describe('i18n utilities', () => {
       expect(result).toMatch(/\d{1,2}:\d{2}/); // Contains time
     });
   });
+  describe('comments keys (Story 19.1)', () => {
+    const keys = [
+      'title', 'empty', 'loading', 'loadError', 'label', 'placeholder', 'submit', 'sending',
+      'visibilityLabel', 'visibilityPublic', 'visibilityPublicHint', 'visibilityPrivate',
+      'visibilityPrivateHint', 'privateBadge', 'authorFallback', 'errorEmpty', 'errorTooLong',
+      'errorGeneric', 'errorSignedOut', 'errorForbidden',
+    ];
+
+    it.each(keys)('comments.%s exists in English and German', (key) => {
+      const en = getTranslation(`comments.${key}`, 'en');
+      const de = getTranslation(`comments.${key}`, 'de');
+      expect(en).not.toBe(`comments.${key}`);
+      expect(de).not.toBe(`comments.${key}`);
+      // A missing German key falls back to English, so they must differ.
+      expect(de).not.toBe(en);
+    });
+
+    it('comments.characterCount has both placeholders in both languages', () => {
+      for (const locale of ['en', 'de'] as Locale[]) {
+        const value = getTranslation('comments.characterCount', locale);
+        expect(value).toContain('{{count}}');
+        expect(value).toContain('{{max}}');
+      }
+    });
+  });
 });

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { headers } from "next/headers";
 
+import EntryComments from "../../../components/entries/entry-comments";
 import EntryReader from "../../../components/entries/entry-reader";
 import type { EntryApiData } from "../../../utils/entry-reader";
 import { mapEntryToReader } from "../../../utils/entry-reader";
@@ -93,6 +94,7 @@ const EntryPage = async ({ params }: EntryPageProps) => {
     <EntryReader
       entry={mapEntryToReader(data)}
       mapHref={`/trips/${data.tripId}/map`}
+      commentsSlot={<EntryComments entryId={data.id} />}
     />
   );
 };

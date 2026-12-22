@@ -4854,3 +4854,263 @@ Give TravelBlogs outgoing email and use it for the three account moments that to
 **Source:** User request, 2026-11-09
 **Priority:** Medium
 **Story Points:** 2
+
+## Epic 19: Reader Comments and Self-Registration
+
+Let readers respond to entries, publicly or privately, let the author side answer, and let visitors who have a share link join a trip as a viewer on their own.
+
+**Business Value:** Readers can give tips and ask questions where the story is; the author answers in context. Readers onboard themselves without the operator.
+
+**Dependencies:** Epic 5 (Roles and Contributor Access), Epic 17 (Privacy Policy), Epic 18 (Email Foundation and Account Mails).
+
+**Explicit Non-Goals:**
+- No approval queue, captcha or extra rate limiting (revisit on abuse)
+- No comments on the trip as a whole, no reactions, no reader-to-reader replies
+- No editing of comments, no attachments, no HTML mail
+- No open sign-up page without a share link
+- No notification settings or digests
+
+### Story 19.1: Comment on Entries
+
+**As a** signed-in reader with access to a trip
+**I want to** leave a comment on an entry and choose who can see it
+**So that** I can give the author tips or ask a question where it belongs
+
+**Acceptance Criteria:**
+
+#### AC 1: Write a Comment
+**Given** I am signed in and can view the trip
+**When** I open an entry
+**Then** below the entry I see its comments and a form with a text field and a visibility choice "Only the authors" / "Everyone" (default: "Everyone")
+**And** on submit the comment appears with my name and the time, without reloading the page
+
+#### AC 2: Visibility
+**Given** a comment is private
+**Then** only its writer, the trip owner, the trip's contributors and administrators see it, and it is marked as private
+**Given** a comment is public
+**Then** everyone who can see the entry sees it
+
+#### AC 3: Validation
+**Given** the text is empty or longer than 2000 characters
+**Then** the comment is rejected with a translated message
+**And** text is stored and shown as plain text with line breaks; HTML is shown literally
+
+#### AC 4: Access Enforced
+**Given** I am not signed in, or have no access to the trip
+**Then** the API refuses to create a comment (401 / 404) and does not reveal private comments
+
+**Technical Requirements:**
+- New Prisma model `Comment`: `id`, `entryId` (FK, cascade), author, `visibility` (`private` | `public`), `parentId` (self-relation, cascade, used in 19.3), `text`, `createdAt`
+- The author can be a `User` row or the env creator (`token.sub === "creator"`, no `User` row). Decide the representation here; a `User` author must cascade on user delete (19.6).
+- REST: `GET/POST /api/entries/[id]/comments`; `{ data, error }` wrapper; ISO dates
+- Visibility filtering happens on the server; the client never receives comments it may not see
+- Verify that backup and restore (Epic 15) include comments
+- All strings in English and German
+
+**Testing Requirements:**
+- Viewer, contributor, owner, administrator and anonymous each see exactly the comments they are entitled to
+- Create rejects empty / too-long text and users without access
+- Deleting an entry or trip deletes its comments
+
+**Source:** User request, 2026-12-22
+**Priority:** High
+**Story Points:** 5
+
+### Story 19.2: Public Comments on Share Links
+
+**As a** visitor with the public share link
+**I want to** read the public comments on an entry
+**So that** I see the conversation even without an account
+
+**Acceptance Criteria:**
+
+#### AC 1: Read-Only Comments
+**Given** I open an entry through the share link without being signed in
+**Then** I see its public comments with author name and time, and no private comments
+
+#### AC 2: Invitation to Join
+**Given** I am not signed in
+**Then** instead of the comment form I see "Sign in or create an account to comment"
+**And** "create an account" leads to the self-registration of 19.5 for this trip (until 19.5 ships: sign in only)
+
+**Technical Requirements:**
+- Comments come through the share API (`/api/trips/share/[token]/entries/[entryId]` or a sibling route) and only public ones
+- Any new public route is added to the exact-match allowlist in `src/proxy.ts`
+- Responses stay non-cacheable per user as today
+- Never expose author email addresses, only display names
+
+**Testing Requirements:**
+- Share API returns public comments only; private ones never appear
+- Invalid or revoked token returns no comments
+
+**Source:** User request, 2026-12-22
+**Priority:** High
+**Story Points:** 2
+
+### Story 19.3: Reply to and Delete Comments
+
+**As the** trip owner or a contributor
+**I want to** reply to a reader's comment, and as owner remove comments
+**So that** I can answer questions and keep the conversation clean
+
+**Acceptance Criteria:**
+
+#### AC 1: Reply
+**Given** I am the trip owner or a contributor of the trip
+**Then** each reader comment has a "Reply" action
+**And** my reply is shown under the comment, marked as from the author side, with the visibility of the comment it answers
+
+#### AC 2: One Level
+**Given** a reply
+**Then** it cannot be replied to; readers see no "Reply" action at all
+
+#### AC 3: Delete
+**Given** a comment
+**Then** its writer can delete it; the trip owner and administrators can delete any comment on the trip; contributors can delete their own replies
+**And** deleting a comment deletes its replies, after a confirmation
+
+**Technical Requirements:**
+- `POST /api/entries/[id]/comments` with `parentId`; the server enforces that the parent is a top-level comment of the same entry and that the caller may reply
+- `DELETE /api/comments/[id]` with the rules above
+- All strings in English and German
+
+**Testing Requirements:**
+- Owner and contributor can reply; viewer cannot; reply to reply is refused
+- Reply visibility equals parent visibility regardless of the request
+- Delete permissions per role; cascade to replies
+
+**Source:** User request, 2026-12-22
+**Priority:** High
+**Story Points:** 3
+
+### Story 19.4: Comment and Reply Notifications
+
+**As the** trip owner
+**I want** a mail when someone comments on my trip
+**And as a** reader **I want** a mail when someone replies to my comment
+**So that** questions do not go unanswered
+
+**Acceptance Criteria:**
+
+#### AC 1: New Comment
+**Given** a reader writes a comment on a trip
+**Then** the trip owner receives one mail naming the trip, the entry, the writer, the visibility and the text, with a link to the entry
+**And** if the owner is the env creator, the mail goes to `CREATOR_EMAIL` in German
+
+#### AC 2: Reply
+**Given** the author side replies to my comment
+**Then** I receive one mail in my `preferredLanguage` with the reply text and a link to the entry
+
+#### AC 3: No Noise
+**Given** the owner comments or replies themselves, or I reply to my own comment
+**Then** no mail is sent to myself
+
+#### AC 4: Never Blocks
+**Given** sending fails
+**Then** the comment or reply is still saved and the response is unchanged; the failure is logged per Story 18.1 AC 4
+
+#### AC 5: Privacy Policy Covers Comments
+**Given** the privacy policy page
+**Then** it describes what is stored for comments (text, visibility, time, author), who can see them (public: everyone who can see the entry; private: the writer, the trip owner, contributors and administrators), how long they are kept (until deleted by the writer, the owner, or with the account), and the comment and reply mails
+**And** this ships with this story, so comments are not collected before the policy describes them (moved here from 19.6 on 2026-12-22: Release 1 = 19.1–19.4)
+
+**Technical Requirements:**
+- Reuse the Epic 18 transport; send without awaiting (as in Story 18.4)
+- Links go to the authenticated entry page, built from `NEXTAUTH_URL`; never the share token
+- Lifts the Epic 18 non-goal "no mail for the env creator" for this mail only
+- Privacy text follows the configuration pattern of Story 17.2
+- Plain-text mail; strings in English and German
+
+**Testing Requirements:**
+- Outbox receives exactly one mail per comment (owner) and per reply (commenter), in the right language
+- No self-notification; transport failure does not affect the saved comment
+
+**Source:** User request, 2026-12-22
+**Priority:** Medium
+**Story Points:** 2
+
+### Story 19.5: Self-Registration from a Share Link
+
+**As a** visitor with a trip's share link
+**I want to** create my own account and become a viewer of that trip immediately
+**So that** I can comment without waiting for the operator
+
+**Acceptance Criteria:**
+
+#### AC 1: Register
+**Given** I am on a share page with a valid link and not signed in
+**When** I choose "Create account" and enter name and email
+**Then** I see "Check your email" and receive a mail in the language I am using, with a link valid for 7 days
+
+#### AC 2: Confirm and Join
+**Given** I open the link and set a password (min. 8 characters) twice
+**Then** my account is active with role viewer, I have viewer access to that trip, and I am signed in or sent to sign-in and then to the trip
+**And** no administrator action is required
+
+#### AC 3: Address Already Has an Account
+**Given** the email already belongs to an account
+**Then** the screen shows the same "Check your email" message
+**And** that address receives a mail saying an account exists, with a link to sign in and join the trip; no second account is created
+
+#### AC 4: Join While Signed In
+**Given** I am signed in and open a share link of a trip I cannot yet access
+**Then** I see "Join this trip"; choosing it adds viewer access and takes me to the trip
+
+#### AC 5: Revoked Link
+**Given** the share link has been revoked or regenerated
+**Then** registration and joining through it are no longer possible; unused registration links for it stop working; access already granted stays
+
+**Technical Requirements:**
+- Reuse the pending-account and set-password mechanism from Stories 18.2 and 18.3 with a new token type that also records the trip
+- Viewer access is created only when the link is confirmed, never at form submit
+- Response and timing are the same for new and existing addresses (no enumeration)
+- `preferredLanguage` comes from the current UI language
+- New public routes (registration form, API) go into the `src/proxy.ts` allowlist
+- Mark the account as self-registered via the trip (for 19.6)
+- Existing admin invitations (18.3) are unaffected
+- All strings in English and German
+
+**Testing Requirements:**
+- New address: one outbox mail; after confirming, viewer role and `TripAccess` exist; before confirming, no sign-in and no access
+- Existing address: no new user, one "you already have an account" mail; identical API response
+- Signed-in join adds access; revoked link refuses registration and join
+- Pending registration token stops working after the link is regenerated
+
+**Source:** User request, 2026-12-22
+**Priority:** High
+**Story Points:** 4
+
+### Story 19.6: Remove Unwanted Readers and Update the Privacy Policy
+
+**As the** operator
+**I want** to see who registered themselves and delete them together with their comments
+**And** the privacy policy to cover comments and self-registration
+**So that** I can get rid of unwanted readers quickly and stay compliant
+
+**Acceptance Criteria:**
+
+#### AC 1: Recognize Self-Registered Accounts
+**Given** I open the admin user list
+**Then** self-registered accounts are marked as such, with the trip they registered through
+
+#### AC 2: Delete Removes Comments
+**Given** I delete a user
+**Then** all their comments and the replies under them are deleted too, and the confirmation dialog says so
+
+#### AC 3: Privacy Policy
+**Given** the privacy policy page
+**Then** it describes what is stored for self-registered accounts (name, email, password hash, language, trip access), how they come about (registration through a share link), how long they are kept, and the registration mails
+**And** the comment section added in Story 19.4 states that deleting an account deletes its comments
+
+**Technical Requirements:**
+- Cascade from `User` to authored comments in the schema (see 19.1), not hand-written deletes
+- Privacy text follows the configuration pattern of Story 17.2; strings in English and German
+- Ships together with or before 19.5
+
+**Testing Requirements:**
+- Deleting a user removes their comments and the replies under them; other comments stay
+- Admin list shows the self-registered marker and trip
+
+**Source:** User request, 2026-12-22
+**Priority:** High
+**Story Points:** 2

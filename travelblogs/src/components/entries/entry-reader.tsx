@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -29,6 +29,8 @@ type EntryReaderProps = {
   mapHref?: string;
   isSharedView?: boolean;
   heroMapLocations?: EntryLocation[];
+  /** Rendered between the location section and the navigation; never on the share view. */
+  commentsSlot?: ReactNode;
 };
 
 const isOptimizedImage = (url: string) => shouldOptimizeImageUrl(url);
@@ -40,6 +42,7 @@ const EntryReader = ({
   mapHref,
   isSharedView = false,
   heroMapLocations,
+  commentsSlot,
 }: EntryReaderProps) => {
   const { t, formatDate, locale } = useTranslation();
   const [heroVideoPoster, setHeroVideoPoster] = useState<string | null>(null);
@@ -490,6 +493,8 @@ const EntryReader = ({
             </div>
           </section>
         ) : null}
+
+        {!isSharedView && commentsSlot ? commentsSlot : null}
 
         <nav className="grid gap-4 sm:grid-cols-2">
           {navigation.previousEntryId ? (

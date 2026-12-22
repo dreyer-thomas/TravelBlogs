@@ -1629,4 +1629,36 @@ describe("EntryReader", () => {
     expect(heroButton.tagName).toBe("BUTTON");
     expect(heroButton).toHaveClass("focus-visible:outline");
   });
+  describe("commentsSlot (Story 19.1)", () => {
+    const baseEntry = {
+      id: "entry-comments",
+      title: "Comments slot",
+      body: "Body",
+      createdAt: "2025-05-03T12:00:00.000Z",
+      tags: [],
+      media: [],
+    };
+
+    it("renders the comments slot on the normal view", () => {
+      render(
+        <LocaleProvider>
+          <EntryReader entry={baseEntry} commentsSlot={<div>comments-here</div>} />
+        </LocaleProvider>,
+      );
+      expect(screen.getByText("comments-here")).toBeInTheDocument();
+    });
+
+    it("never renders the comments slot on the shared view", () => {
+      render(
+        <LocaleProvider>
+          <EntryReader
+            entry={baseEntry}
+            isSharedView
+            commentsSlot={<div>comments-here</div>}
+          />
+        </LocaleProvider>,
+      );
+      expect(screen.queryByText("comments-here")).not.toBeInTheDocument();
+    });
+  });
 });

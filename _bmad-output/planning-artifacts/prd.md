@@ -20,7 +20,7 @@ date: '2025-12-21T13:01:11Z'
 
 **Author:** Tommy
 **Date:** 2025-12-21T13:01:11Z
-**Last Updated:** 2026-11-09
+**Last Updated:** 2026-12-22
 
 ## Executive Summary
 
@@ -113,6 +113,11 @@ On first launch, the system creates an admin account. The admin signs in, create
 
 This journey reveals requirements for: initial admin creation; user management; system roles (creator/viewer); credential management.
 
+**Journey 5: Eva (Reader via Share Link) — Joining the Conversation**
+Eva follows a trip through the public link a friend posted. On an entry about a town she knows, she wants to suggest a restaurant. She chooses "create an account", enters her name and email, confirms through the mail she receives and sets a password. She is now a viewer of this trip and leaves her tip as a public comment. Another reader asks the author a private question; Tommy gets a mail, answers it, and the reader gets a mail with the answer. When someone misbehaves, Tommy deletes their account and all of their comments disappear with it.
+
+This journey reveals requirements for: self-registration from a share link; automatic per-trip viewer access; comments with public/private visibility; replies by the author side; comment and reply notifications; deleting accounts together with their comments.
+
 ### Journey Requirements Summary
 
 - Authentication with email‑as‑username and password.
@@ -124,6 +129,8 @@ This journey reveals requirements for: initial admin creation; user management; 
 - Media‑first entry creation and single‑page entry viewing.
 - Map/timeline context for “where they are now.”
 - Fast entry switching and trip switching per performance targets.
+- Signed-in readers can comment on entries, publicly or privately; the author side can reply.
+- Visitors with a share link can create their own account and become viewers of that trip.
 
 ## Web App Specific Requirements
 
@@ -194,6 +201,10 @@ TravelBlogs is a single‑page web application focused on private trip journalin
 - Coordinate extraction from photos
 - Richer storytelling layouts and discovery
 - Global Trips page world map for country-based navigation (scratch-map view)
+
+**Phase 5 (Reader Engagement):**
+- Comments on entries with public/private visibility and author replies
+- Self-registration of readers from a share link
 
 ### Risk Mitigation Strategy
 
@@ -278,6 +289,20 @@ TravelBlogs is a single‑page web application focused on private trip journalin
 - FR43: Admin can resend an invitation to an account that has not yet set a password. (Phase 4)
 - FR44: Users are notified by email when they are given access to a trip. (Phase 4)
 
+### Reader Comments & Self-Registration (Extension)
+
+- FR45: Signed-in users with access to a trip can comment on an entry of that trip. (Phase 5)
+- FR46: When commenting, the user chooses visibility: private (commenter, trip owner, contributors, administrators) or public (everyone who can see the entry). (Phase 5)
+- FR47: Public comments are shown on the entry page and on the public share-link entry page; private comments only to the people named in FR46. (Phase 5)
+- FR48: The trip owner and contributors can reply to a comment; a reply has the visibility of the comment it answers. (Phase 5)
+- FR49: Commenters can delete their own comments; the trip owner and administrators can delete any comment on the trip. (Phase 5)
+- FR50: The trip owner is notified by email of every new comment on their trip. (Phase 5)
+- FR51: A commenter is notified by email when their comment receives a reply. (Phase 5)
+- FR52: A visitor with a valid share link can create an account by entering name and email; after confirming via an emailed link and setting a password, they are a viewer of that trip without administrator approval. (Phase 5)
+- FR53: A signed-in user who opens a share link and chooses to join gets viewer access to that trip added. (Phase 5)
+- FR54: Deleting a user account deletes all comments written by that user, including replies under them. (Phase 5)
+- FR55: The administrator user list shows which accounts registered themselves and through which trip. (Phase 5)
+
 ## Non-Functional Requirements
 
 ### Performance
@@ -294,10 +319,13 @@ TravelBlogs is a single‑page web application focused on private trip journalin
 - Shareable links are unguessable.
 - Password-reset and invitation links are single-use, expire (reset: 1 hour, invitation: 7 days), and are stored only as a hash.
 - Mail-sending flows never reveal whether an email address has an account, and never write passwords, tokens, links or message bodies to logs.
+- Self-registration is only possible through a valid share link; a revoked or regenerated link no longer allows registration.
+- Self-registration never reveals whether an email address already has an account; the response and the timing are the same in both cases.
+- Comment text is stored and rendered as plain text; no HTML is interpreted.
 
 ### Scalability
 
-- Support small groups: up to 15 viewers total per trip.
+- Designed for small groups (typically up to 15 viewers per trip); self-registration may exceed this and that is acceptable, not a hard limit.
 - Support low concurrency: 2–3 concurrent viewers.
 
 ### Operational Requirements (Deferred)

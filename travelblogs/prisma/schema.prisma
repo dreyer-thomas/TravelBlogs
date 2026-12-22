@@ -32,6 +32,7 @@ model User {
 
   tripAccesses TripAccess[]
   accountTokens AccountToken[]
+  comments     Comment[]
 }
 
 enum AccountTokenType {
@@ -90,6 +91,7 @@ model Entry {
   media     EntryMedia[]
   tags      EntryTag[]
   views     EntryView[]
+  comments  Comment[]
 }
 
 model EntryMedia {
@@ -168,4 +170,27 @@ model EntryView {
   entry   Entry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
 
   @@unique([entryId, day])
+}
+
+enum CommentVisibility {
+  private
+  public
+}
+
+model Comment {
+  id         String            @id @default(cuid())
+  entryId    String
+  authorId   String
+  parentId   String?
+  visibility CommentVisibility
+  text       String
+  createdAt  DateTime          @default(now())
+
+  entry   Entry     @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  author  User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([entryId, createdAt])
+  @@index([authorId])
 }

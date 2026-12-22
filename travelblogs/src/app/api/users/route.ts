@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "../../../utils/db";
 import { describeSendFailure } from "../../../utils/email";
 import { sendInvitation } from "../../../utils/invitation";
+import { ensureDefaultCreator } from "../../../utils/default-creator";
 import { isAdminUser } from "./admin-helpers";
 
 export const runtime = "nodejs";
@@ -64,58 +65,6 @@ const getAuthContext = async (request: NextRequest) => {
   } catch {
     return null;
   }
-};
-
-const readCreatorConfig = () => {
-  const email = process.env.CREATOR_EMAIL?.trim() ?? "";
-  const password = process.env.CREATOR_PASSWORD?.trim() ?? "";
-
-  if (!email || !password) {
-    return null;
-  }
-
-  return { email, password };
-};
-
-const ensureDefaultCreator = async () => {
-  const creatorConfig = readCreatorConfig();
-  if (!creatorConfig) {
-    return null;
-  }
-
-  const existing = await prisma.user.findUnique({
-    where: { id: "creator" },
-  });
-
-  if (!existing) {
-    const passwordHash = await hash(creatorConfig.password, 12);
-    return prisma.user.create({
-      data: {
-        id: "creator",
-        email: creatorConfig.email,
-        name: "Default creator",
-        role: "creator",
-        passwordHash,
-      },
-    });
-  }
-
-  if (
-    existing.email !== creatorConfig.email ||
-    existing.name !== "Default creator" ||
-    existing.role !== "creator"
-  ) {
-    return prisma.user.update({
-      where: { id: "creator" },
-      data: {
-        email: creatorConfig.email,
-        name: "Default creator",
-        role: "creator",
-      },
-    });
-  }
-
-  return existing;
 };
 
 const requireAdmin = async (request: NextRequest) => {

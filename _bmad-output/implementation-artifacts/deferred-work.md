@@ -107,3 +107,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-fix-signed-in-root-redirect.md`
   summary: A deleted or deactivated user whose JWT is still valid gets an empty or broken /trips page instead of being signed out and sent to the sign-in form.
   evidence: /trips (src/app/trips/page.tsx) only checks session.user.id, and ensureActiveAccount treats a missing user row as active (`undefined !== false`); the proxy and root redirect trust the JWT alone. Pre-existing, surfaced by the review of the root-redirect fix.
+
+## Deferred from: code review of 19-1-comment-on-entries (2026-12-22)
+
+- **`ensureDefaultCreator` is not concurrency-safe and can collide on email.** Two first-time requests from `sub: "creator"` both miss `findUnique` and the second `create` fails on the unique id. If another `User` row already holds `CREATOR_EMAIL`, create/update fail on the unique email. The function also rewrites email/name/role on every call. Pre-existing logic (moved to `src/utils/default-creator.ts` in 19.1), now also reached when the env creator posts a comment.
+- **`Comment.parentId` has no index, and nothing in the database ties a reply to its parent's entry.** Handle in Story 19.3 together with the reply rules (server check that the parent is a top-level comment of the same entry; add `@@index([parentId])` in the 19.3 migration).
+- **`author.isTripOwner` is returned but not shown.** Story 19.3 AC1 asks for replies "marked as from the author side"; use the field there.
+- **Date-formatting tests depend on the machine's time zone.** Five tests (`user-list`, `entry-detail`, `entry-reader` ×2, `trip-overview`) fail outside Europe/Berlin, e.g. in NZDT where 12:00 UTC is already the next day. Pre-existing. Fix: pin `TZ` in the vitest config or make the fixtures time-zone-neutral.
+- **Two pre-existing lint errors** (`no-explicit-any`) in `src/components/admin/trips-restore-dashboard.tsx:60` and `src/types/zip-stream.d.ts:2`.
+- **A comment made only of zero-width characters passes the empty check.** `String.trim()` does not strip U+200B/U+2060, so a visually empty comment can be stored. Cosmetic.

@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-01-15T00:00:00Z
-last_updated: 2026-11-11
+last_updated: 2026-12-22
 project: TravelBlogs
 project_key: travelblogs
 tracking_system: file-system
@@ -222,3 +222,12 @@ development_status:
   18-3-invite-new-users-by-email: done
   18-4-notify-users-when-added-to-a-trip: done
   epic-18-retrospective: optional
+
+  epic-19: in-progress
+  19-1-comment-on-entries: done
+  19-2-public-comments-on-share-links: backlog
+  19-3-reply-to-and-delete-comments: backlog
+  19-4-comment-and-reply-notifications: backlog
+  19-5-self-registration-from-a-share-link: backlog
+  19-6-remove-unwanted-readers-and-update-privacy-policy: backlog
+  epic-19-retrospective: optional
