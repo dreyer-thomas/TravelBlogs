@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,8 +20,6 @@ type TripOverviewProps = {
   entryLinkBase?: string;
   backToTripsHref?: string;
   mapHref?: string;
-  /** Rendered right after the back link, before the trip header (the share page's join prompt). */
-  headerSlot?: ReactNode;
 };
 
 const isOptimizedImage = (url: string) => shouldOptimizeImageUrl(url);
@@ -41,7 +39,6 @@ const TripOverview = ({
   entryLinkBase,
   backToTripsHref,
   mapHref,
-  headerSlot,
 }: TripOverviewProps) => {
   const { t, formatDate } = useTranslation();
   const router = useRouter();
@@ -203,7 +200,6 @@ const TripOverview = ({
             ← {t('trips.backToTrips')}
           </Link>
         ) : null}
-        {headerSlot}
         <section className="rounded-2xl border border-black/10 bg-white p-8 shadow-sm">
           <header className="space-y-3">
             <p className="text-xs uppercase tracking-[0.2em] text-[#6B635B]">

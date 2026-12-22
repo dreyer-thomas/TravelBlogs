@@ -253,7 +253,7 @@ comment; a failure shows only as one `comment-notice: comment mail not sent` lin
 > mail arrives; check that `/datenschutz` still shows as published.
 
 **Self-registration from a share link (Story 19.5).** A visitor with a valid share link can choose
-"Create account" on the share trip page or an entry's comment section and enter name and email on
+"Create account" in the comment section below each shared entry and enter name and email on
 the public page `/trips/share/<token>/register`. The answer is always "Check your email"; the mail
 then depends on the address. A new address gets a 7-day link to `/set-password` (built from
 `NEXTAUTH_URL`) in the language the visitor was using; setting the password activates the account
@@ -262,7 +262,7 @@ as a viewer of that trip, with no administrator step, and the admin list shows "
 language with a sign-in link back to the share page; inactive accounts, the env creator and open
 admin invitations get nothing. One mail per address per 5 minutes (in memory, per process).
 Regenerating or revoking the share link stops unused registration links; access already granted
-stays. Signed-in users without access see "Join this trip" on the share pages instead. Unconfirmed
+stays. Signed-in users without access see "Join this trip" there instead. Unconfirmed
 registrations are deleted after 7 days — the purge runs on each registration and when an
 administrator opens the user list. Failures show only as fixed journal lines
 (`self-registration: registration mail not sent`, `self-registration: NEXTAUTH_URL not set; …`,

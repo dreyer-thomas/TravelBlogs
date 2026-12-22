@@ -1153,29 +1153,4 @@ describe("TripOverview", () => {
     // Should have focus-visible styles for accessibility
     expect(link.className).toContain("focus-visible:bg-[#F2ECE3]");
   });
-
-  it("renders a header slot after the back link, before the trip header (Story 19.5)", () => {
-    render(
-      <LocaleProvider>
-        <TripOverview
-          trip={{
-            id: "trip-slot",
-            title: "Slot Trip",
-            startDate: "2025-06-01T00:00:00.000Z",
-            endDate: "2025-06-08T00:00:00.000Z",
-            coverImageUrl: null,
-          }}
-          entries={[]}
-          backToTripsHref="/trips"
-          headerSlot={<p data-testid="slot">Join prompt</p>}
-        />
-      </LocaleProvider>,
-    );
-
-    const slot = screen.getByTestId("slot");
-    const back = screen.getByRole("link", { name: /trips/i });
-    const heading = screen.getByRole("heading", { name: "Slot Trip" });
-    expect(back.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(slot.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
 });

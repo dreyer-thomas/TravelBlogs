@@ -454,7 +454,7 @@ const translations = {
       },
       registrationExists: {
         subject: "You already have a TravelBlogs account",
-        body: "Hello {{name}},\n\nsomeone, hopefully you, asked to create a TravelBlogs account with this email address to read the trip \"{{trip}}\". You already have an account. Sign in and join the trip here:\n\n{{url}}\n\nIf you have forgotten your password, use \"Forgot password?\" on the sign-in page. If this was not you, ignore this email; nothing has changed.\n",
+        body: "Hello {{name}},\n\nsomeone, hopefully you, asked to create a TravelBlogs account with this email address to read the trip \"{{trip}}\". You already have an account. Sign in here, open any entry of the trip and choose \"Join this trip\" below it:\n\n{{url}}\n\nIf you have forgotten your password, use \"Forgot password?\" on the sign-in page. If this was not you, ignore this email; nothing has changed.\n",
       },
       passwordReset: {
         subject: 'Reset your TravelBlogs password',
@@ -1231,7 +1231,7 @@ const translations = {
       },
       registrationExists: {
         subject: "Du hast bereits ein TravelBlogs-Konto",
-        body: "Hallo {{name}},\n\njemand, hoffentlich du, möchte mit dieser E-Mail-Adresse ein TravelBlogs-Konto anlegen, um die Reise „{{trip}}“ zu lesen. Du hast bereits ein Konto. Melde dich hier an und tritt der Reise bei:\n\n{{url}}\n\nHast du dein Passwort vergessen, nutze „Passwort vergessen?“ auf der Anmeldeseite. Warst du das nicht, ignoriere diese E-Mail; es hat sich nichts geändert.\n",
+        body: "Hallo {{name}},\n\njemand, hoffentlich du, möchte mit dieser E-Mail-Adresse ein TravelBlogs-Konto anlegen, um die Reise „{{trip}}“ zu lesen. Du hast bereits ein Konto. Melde dich hier an, öffne einen Eintrag der Reise und wähle darunter „Dieser Reise beitreten“:\n\n{{url}}\n\nHast du dein Passwort vergessen, nutze „Passwort vergessen?“ auf der Anmeldeseite. Warst du das nicht, ignoriere diese E-Mail; es hat sich nichts geändert.\n",
       },
       passwordReset: {
         subject: 'TravelBlogs-Passwort zurücksetzen',
