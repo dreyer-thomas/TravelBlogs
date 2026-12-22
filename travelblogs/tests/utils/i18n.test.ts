@@ -132,6 +132,10 @@ describe('i18n utilities', () => {
       'visibilityPrivateHint', 'privateBadge', 'authorFallback', 'errorEmpty', 'errorTooLong',
       'errorGeneric', 'errorSignedOut', 'errorForbidden',
       'shareSignInPrompt', 'shareSignIn', 'shareOpenInApp',
+      'reply', 'replyLabel', 'replySubmit', 'replyCancel', 'replyVisibleToEveryone',
+      'replyVisibleToAuthors', 'errorReplyGone', 'badgeTripAuthor', 'badgeCoAuthor', 'delete',
+      'deleteTitle', 'deleteConfirm', 'deleteConfirmWithReplies', 'deleteCancel', 'deleting',
+      'deleteError', 'deleteSignedOut',
     ];
 
     it.each(keys)('comments.%s exists in English and German', (key) => {

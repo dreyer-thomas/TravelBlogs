@@ -5,14 +5,15 @@ import { z } from "zod";
 import { prisma } from "../../../../../utils/db";
 import {
   buildVisibleCommentsWhere,
+  canModerateComments,
   canSeePrivateComments,
+  canViewTripAsUser,
   commentSelect,
   commentTextMaxLength,
-  serializeComment,
+  serializeComments,
 } from "../../../../../utils/comments";
 import { ensureDefaultCreator } from "../../../../../utils/default-creator";
 import { ensureActiveAccount } from "../../../../../utils/roles";
-import { hasTripAccess } from "../../../../../utils/trip-access";
 
 export const runtime = "nodejs";
 
@@ -28,16 +29,10 @@ const jsonError = (status: number, code: string, message: string) => {
   );
 };
 
-const accountExists = async (userId: string) => {
-  if (userId === "creator") {
-    return true;
-  }
-  const account = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true },
-  });
-  return Boolean(account);
-};
+const isForeignKeyError = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as { code?: unknown }).code === "P2003";
 
 const getUser = async (request: NextRequest) => {
   try {
@@ -59,7 +54,8 @@ const getUser = async (request: NextRequest) => {
   }
 };
 
-// `.strict()`: a `parentId` (or any other key) is a 400 until replies arrive in Story 19.3.
+// `.strict()`: any key besides these is a 400. `visibility` is required, but for a reply the server
+// stores the parent's visibility instead (Story 19.3).
 const createCommentSchema = z
   .object({
     text: z
@@ -73,6 +69,10 @@ const createCommentSchema = z
     visibility: z.enum(["private", "public"], {
       message: "Visibility must be private or public.",
     }),
+    parentId: z
+      .string({ message: "parentId must be a string." })
+      .min(1, "parentId must not be empty.")
+      .optional(),
   })
   .strict();
 
@@ -99,13 +99,9 @@ const authorize = async (request: NextRequest, context: RouteContext) => {
     return { error: jsonError(404, "NOT_FOUND", "Entry not found.") };
   }
 
-  // Decide from the database, never from the JWT role: `hasTripAccess` reloads the account, so a
-  // stale token of a deleted or demoted administrator ends here with 403 instead of reaching a
-  // foreign-key error on create. It already covers administrators and invited users; the owner
-  // check keeps an owner whose role changed able to open their own trip's comments.
-  const canView =
-    (entry.trip.ownerId === user.id && (await accountExists(user.id))) ||
-    (await hasTripAccess(entry.tripId, user.id));
+  // Decide from the database, never from the JWT role: a stale token of a deleted or demoted
+  // administrator ends here with 403 instead of reaching a foreign-key error on create.
+  const canView = await canViewTripAsUser(entry.tripId, entry.trip.ownerId, user.id);
   if (!canView) {
     return {
       error: jsonError(403, "FORBIDDEN", "Not authorized to view this entry."),
@@ -128,18 +124,21 @@ export const GET = async (request: NextRequest, context: RouteContext) => {
       entry.trip.ownerId,
       user.id,
     );
-    const comments = await prisma.comment.findMany({
-      where: buildVisibleCommentsWhere(entry.id, user.id, privileged),
-      orderBy: { createdAt: "asc" },
-      select: commentSelect,
-    });
+    const [comments, canModerate] = await Promise.all([
+      prisma.comment.findMany({
+        where: buildVisibleCommentsWhere(entry.id, user.id, privileged),
+        orderBy: { createdAt: "asc" },
+        select: commentSelect,
+      }),
+      canModerateComments(entry.trip.ownerId, user.id),
+    ]);
 
     return NextResponse.json(
       {
         data: {
-          comments: comments.map((comment) =>
-            serializeComment(comment, entry.trip.ownerId),
-          ),
+          comments: await serializeComments(comments, entry.tripId, entry.trip.ownerId),
+          // What the client may offer; every action is checked again on the server.
+          viewer: { id: user.id, canReply: privileged, canModerate },
         },
         error: null,
       },
@@ -174,6 +173,33 @@ export const POST = async (request: NextRequest, context: RouteContext) => {
       return jsonError(400, "VALIDATION_ERROR", message);
     }
 
+    let visibility = parsed.data.visibility;
+    const parentId = parsed.data.parentId ?? null;
+    if (parentId) {
+      // Replies (Story 19.3): only the author side (owner, contributors, administrators), only to a
+      // top-level comment of this entry, always with the parent's visibility.
+      const mayReply = await canSeePrivateComments(
+        entry.tripId,
+        entry.trip.ownerId,
+        user.id,
+      );
+      if (!mayReply) {
+        return jsonError(403, "FORBIDDEN", "Only the trip's authors can reply.");
+      }
+      const parent = await prisma.comment.findUnique({
+        where: { id: parentId },
+        select: { entryId: true, parentId: true, visibility: true },
+      });
+      if (!parent || parent.entryId !== entry.id || parent.parentId !== null) {
+        return jsonError(
+          400,
+          "VALIDATION_ERROR",
+          "Replies are only possible to a comment of this entry.",
+        );
+      }
+      visibility = parent.visibility;
+    }
+
     // `Comment.authorId` is a foreign key; the env creator only gets its row lazily.
     if (user.id === "creator" && !(await ensureDefaultCreator())) {
       return jsonError(
@@ -183,19 +209,41 @@ export const POST = async (request: NextRequest, context: RouteContext) => {
       );
     }
 
-    const comment = await prisma.comment.create({
-      data: {
-        entryId: entry.id,
-        authorId: user.id,
-        visibility: parsed.data.visibility,
-        text: parsed.data.text,
-      },
-      select: commentSelect,
-    });
+    let comment;
+    try {
+      comment = await prisma.comment.create({
+        data: {
+          entryId: entry.id,
+          authorId: user.id,
+          parentId,
+          visibility,
+          text: parsed.data.text,
+        },
+        select: commentSelect,
+      });
+    } catch (error) {
+      // The parent was deleted between the check above and this insert: the same answer as for
+      // an unknown parent, so the client can say the comment no longer exists.
+      if (parentId && isForeignKeyError(error)) {
+        return jsonError(
+          400,
+          "VALIDATION_ERROR",
+          "Replies are only possible to a comment of this entry.",
+        );
+      }
+      throw error;
+    }
+    // Story 19.4 sends the new-comment and reply mails from here.
+
+    const [serialized] = await serializeComments(
+      [comment],
+      entry.tripId,
+      entry.trip.ownerId,
+    );
 
     return NextResponse.json(
       {
-        data: { comment: serializeComment(comment, entry.trip.ownerId) },
+        data: { comment: serialized },
         error: null,
       },
       { status: 201 },

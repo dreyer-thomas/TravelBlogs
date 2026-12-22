@@ -120,3 +120,7 @@
 ## Deferred from: code review of 19-2-public-comments-on-share-links (2026-12-22)
 
 - The rule "who may view a trip's entry" (active account and owner-with-account or `hasTripAccess`) is implemented twice: `authorize` in `src/app/api/entries/[id]/comments/route.ts` and `getShareViewerState` in `src/utils/comments.ts`. Extract one helper so the share page's "Open in TravelBlogs" link can never point members to a page that rejects them. Good fit for 19.3, which touches both.
+
+## Deferred from: code review of 19-3-reply-to-and-delete-comments (2026-12-22)
+
+- Delete dialogs (`DeleteCommentDialog` in `src/components/entries/entry-comments.tsx`, like `delete-entry-modal.tsx`) set `aria-modal` but have no focus trap and do not return focus to the triggering button on close. Fix once for all modals.

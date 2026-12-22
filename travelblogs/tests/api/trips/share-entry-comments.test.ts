@@ -183,9 +183,14 @@ describe("GET /api/trips/share/[token]/entries/[entryId]/comments", () => {
       parentId: null,
       visibility: "public",
       createdAt: "2026-06-02T10:00:00.000Z",
-      author: { id: ids.reader, name: `Name ${ids.reader}`, isTripOwner: false },
+      author: {
+        id: ids.reader,
+        name: `Name ${ids.reader}`,
+        isTripOwner: false,
+        isContributor: false,
+      },
     });
-    expect(body.data.comments[1].author.isTripOwner).toBe(true);
+    expect(body.data.comments[1].author).toMatchObject({ isTripOwner: true, isContributor: false });
   });
 
   it("hides replies nested deeper than one level, e.g. under a public reply to a private comment", async () => {

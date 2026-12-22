@@ -5,7 +5,7 @@ import { prisma } from "../../../../../../../../utils/db";
 import {
   buildPublicCommentsWhere,
   commentSelect,
-  serializeComment,
+  serializeComments,
 } from "../../../../../../../../utils/comments";
 
 export const runtime = "nodejs";
@@ -76,9 +76,7 @@ export const GET = async (
     return NextResponse.json(
       {
         data: {
-          comments: comments.map((comment) =>
-            serializeComment(comment, entry.trip.ownerId),
-          ),
+          comments: await serializeComments(comments, entry.tripId, entry.trip.ownerId),
         },
         error: null,
       },

@@ -157,6 +157,38 @@ describe("SharedEntryComments", () => {
     }
   });
 
+  it("shows author-side badges but no Reply or Delete actions (Story 19.3)", async () => {
+    respond = () =>
+      json({
+        data: {
+          comments: [
+            comment({ id: "c-1", text: "Question" }),
+            comment({
+              id: "c-2",
+              parentId: "c-1",
+              text: "Owner answer",
+              author: { id: "owner", name: "Tommy", isTripOwner: true },
+            }),
+            comment({
+              id: "c-3",
+              parentId: "c-1",
+              text: "Contributor answer",
+              author: { id: "lena", name: "Lena", isTripOwner: false, isContributor: true } as Comment["author"],
+            }),
+          ],
+          // A viewer block must never turn the share page into a moderation page.
+          viewer: { id: "owner", canReply: true, canModerate: true },
+        },
+        error: null,
+      });
+    renderShared("member");
+    await screen.findByText("Owner answer");
+    expect(screen.getByText("Trip author")).toBeInTheDocument();
+    expect(screen.getByText("Co-author")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
   it("speaks German", async () => {
     renderShared("anonymous", "de");
     expect(await screen.findByText("Melde dich an, um zu kommentieren.")).toBeInTheDocument();

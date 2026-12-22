@@ -229,6 +229,7 @@ describe("/api/entries/[id]/comments", () => {
         id: ids.readerA,
         name: `Name ${ids.readerA}`,
         isTripOwner: false,
+        isContributor: false,
       });
     });
   });
@@ -274,7 +275,8 @@ describe("/api/entries/[id]/comments", () => {
       ["2001 characters", { text: "a".repeat(2001), visibility: "public" }],
       ["an unknown visibility", { text: "Hi", visibility: "friends" }],
       ["a missing visibility", { text: "Hi" }],
-      ["a parentId (replies come in 19.3)", { text: "Hi", visibility: "public", parentId: "x" }],
+      ["an unknown key", { text: "Hi", visibility: "public", pinned: true }],
+      ["an empty parentId", { text: "Hi", visibility: "public", parentId: "" }],
     ])("rejects %s", async (_label, payload) => {
       as(ids.readerA, "viewer");
       const { response, body } = await postComment(payload);
@@ -323,7 +325,12 @@ describe("/api/entries/[id]/comments", () => {
       const { response, body } = await postComment({ text: "From the creator", visibility: "public" });
 
       expect(response.status).toBe(201);
-      expect(body.data.comment.author).toEqual({ id: "creator", name: null, isTripOwner: true });
+      expect(body.data.comment.author).toEqual({
+        id: "creator",
+        name: null,
+        isTripOwner: true,
+        isContributor: false,
+      });
       expect(await prisma.user.findUnique({ where: { id: "creator" } })).not.toBeNull();
     });
   });
@@ -382,6 +389,221 @@ describe("/api/entries/[id]/comments", () => {
       expect(response.status).toBe(403);
       expect(body.error.code).toBe("FORBIDDEN");
       expect(await prisma.comment.count()).toBe(0);
+    });
+  });
+
+  describe("replies (Story 19.3)", () => {
+    const seedParent = (visibility: "public" | "private", id = "parent-1") =>
+      prisma.comment.create({
+        data: {
+          id,
+          entryId,
+          authorId: ids.readerA,
+          visibility,
+          text: "Question",
+          createdAt: new Date("2026-06-02T10:00:00Z"),
+        },
+      });
+
+    it.each([
+      ["the owner", ids.owner, "creator"],
+      ["a contributor", ids.contributor, "viewer"],
+      ["an administrator", ids.admin, "administrator"],
+    ])("lets %s reply", async (_label, sub, role) => {
+      await seedParent("public");
+      as(sub, role);
+      const { response, body } = await postComment({
+        text: "Answer",
+        visibility: "public",
+        parentId: "parent-1",
+      });
+      expect(response.status).toBe(201);
+      expect(body.data.comment).toMatchObject({ parentId: "parent-1", visibility: "public" });
+      expect(await prisma.comment.count({ where: { parentId: "parent-1" } })).toBe(1);
+    });
+
+    it("refuses a reader's reply with 403", async () => {
+      await seedParent("public");
+      as(ids.readerB, "viewer");
+      const { response, body } = await postComment({
+        text: "Me too",
+        visibility: "public",
+        parentId: "parent-1",
+      });
+      expect(response.status).toBe(403);
+      expect(body.error.code).toBe("FORBIDDEN");
+      expect(await prisma.comment.count()).toBe(1);
+    });
+
+    it("refuses a reply from someone without trip access with 403", async () => {
+      await seedParent("public");
+      as(ids.outsider, "viewer");
+      const { response } = await postComment({
+        text: "Hi",
+        visibility: "public",
+        parentId: "parent-1",
+      });
+      expect(response.status).toBe(403);
+    });
+
+    it("takes the visibility of the parent, whatever the request says", async () => {
+      await seedParent("private", "private-parent");
+      await seedParent("public", "public-parent");
+      as(ids.owner, "creator");
+
+      const toPrivate = await postComment({
+        text: "Answer",
+        visibility: "public",
+        parentId: "private-parent",
+      });
+      expect(toPrivate.response.status).toBe(201);
+      expect(toPrivate.body.data.comment.visibility).toBe("private");
+
+      const toPublic = await postComment({
+        text: "Answer",
+        visibility: "private",
+        parentId: "public-parent",
+      });
+      expect(toPublic.body.data.comment.visibility).toBe("public");
+    });
+
+    it("shows the asker the private answer to their private question, but not other readers", async () => {
+      await seedParent("private", "private-q");
+      await prisma.comment.create({
+        data: {
+          id: "private-a",
+          entryId,
+          authorId: ids.owner,
+          parentId: "private-q",
+          visibility: "private",
+          text: "The answer",
+        },
+      });
+
+      as(ids.readerA, "viewer");
+      const asker = await getComments();
+      expect(asker.body.data.comments.map((c: { id: string }) => c.id).sort()).toEqual([
+        "private-a",
+        "private-q",
+      ]);
+
+      as(ids.readerB, "viewer");
+      const other = await getComments();
+      expect(other.body.data.comments).toEqual([]);
+    });
+
+    it("answers 400, not 500, when the parent is deleted between the check and the insert", async () => {
+      const db = await import("../../../src/utils/db");
+      const spy = vi
+        .spyOn(db.prisma.comment, "findUnique")
+        .mockResolvedValueOnce({ entryId, parentId: null, visibility: "public" } as never);
+      try {
+        as(ids.owner, "creator");
+        const { response, body } = await postComment({
+          text: "Too late",
+          visibility: "public",
+          parentId: "already-gone",
+        });
+        expect(response.status).toBe(400);
+        expect(body.error.code).toBe("VALIDATION_ERROR");
+        expect(await prisma.comment.count()).toBe(0);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("refuses a reply to a reply, to another entry's comment and to an unknown id", async () => {
+      await seedParent("public");
+      await prisma.comment.create({
+        data: {
+          id: "reply-1",
+          entryId,
+          authorId: ids.owner,
+          parentId: "parent-1",
+          visibility: "public",
+          text: "Answer",
+        },
+      });
+      const otherEntry = await prisma.entry.create({
+        data: { tripId, title: "Day 2", text: "x" },
+      });
+      await prisma.comment.create({
+        data: {
+          id: "other-entry-comment",
+          entryId: otherEntry.id,
+          authorId: ids.readerA,
+          visibility: "public",
+          text: "Elsewhere",
+        },
+      });
+      as(ids.owner, "creator");
+
+      for (const parentId of ["reply-1", "other-entry-comment", "missing"]) {
+        const { response, body } = await postComment({ text: "x", visibility: "public", parentId });
+        expect(response.status).toBe(400);
+        expect(body.error.code).toBe("VALIDATION_ERROR");
+      }
+      expect(await prisma.comment.count()).toBe(3);
+    });
+  });
+
+  describe("viewer and author side (Story 19.3)", () => {
+    it.each([
+      ["a reader", ids.readerA, "viewer", false, false],
+      ["a contributor", ids.contributor, "viewer", true, false],
+      ["the owner", ids.owner, "creator", true, true],
+      ["an administrator", ids.admin, "administrator", true, true],
+    ])("tells %s what they may do", async (_label, sub, role, canReply, canModerate) => {
+      as(sub, role);
+      const { body } = await getComments();
+      expect(body.data.viewer).toEqual({ id: sub, canReply, canModerate });
+    });
+
+    it("marks contributors and administrators as co-authors and the owner as trip author", async () => {
+      for (const [authorId, text] of [
+        [ids.readerA, "reader"],
+        [ids.contributor, "contributor"],
+        [ids.admin, "admin"],
+        [ids.owner, "owner"],
+      ]) {
+        await prisma.comment.create({
+          data: { entryId, authorId, visibility: "public", text },
+        });
+      }
+      as(ids.readerB, "viewer");
+      const { body } = await getComments();
+      const byText = Object.fromEntries(
+        body.data.comments.map((c: { text: string; author: unknown }) => [c.text, c.author]),
+      );
+      expect(byText.reader).toMatchObject({ isTripOwner: false, isContributor: false });
+      expect(byText.contributor).toMatchObject({ isTripOwner: false, isContributor: true });
+      expect(byText.admin).toMatchObject({ isTripOwner: false, isContributor: true });
+      expect(byText.owner).toMatchObject({ isTripOwner: true, isContributor: false });
+      expect(JSON.stringify(body)).not.toContain("email");
+    });
+
+    it("does not mark deactivated contributors and administrators as co-authors", async () => {
+      for (const [authorId, text] of [
+        [ids.contributor, "contributor"],
+        [ids.admin, "admin"],
+      ]) {
+        await prisma.comment.create({ data: { entryId, authorId, visibility: "public", text } });
+      }
+      await prisma.user.updateMany({
+        where: { id: { in: [ids.contributor, ids.admin] } },
+        data: { isActive: false },
+      });
+      as(ids.readerB, "viewer");
+      const { body } = await getComments();
+      for (const comment of body.data.comments) {
+        expect(comment.author.isContributor).toBe(false);
+      }
+    });
+
+    it("returns isContributor on a freshly posted comment", async () => {
+      as(ids.contributor, "viewer");
+      const { body } = await postComment({ text: "Hi", visibility: "public" });
+      expect(body.data.comment.author).toMatchObject({ isTripOwner: false, isContributor: true });
     });
   });
 

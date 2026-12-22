@@ -193,4 +193,5 @@ model Comment {
 
   @@index([entryId, createdAt])
   @@index([authorId])
+  @@index([parentId])
 }

@@ -245,3 +245,327 @@ describe("EntryComments", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("EntryComments replies and deletion (Story 19.3)", () => {
+  const originalFetch = globalThis.fetch;
+  type Viewer = { id: string; canReply: boolean; canModerate: boolean };
+  let existing: Comment[];
+  let viewer: Viewer | undefined;
+  let posted: unknown[];
+  let postHandler: (payload: { text: string; parentId?: string; visibility: string }) => Response;
+  let deleteHandler: (id: string) => Response;
+  let deleted: string[];
+
+  const reader: Viewer = { id: "reader-a", canReply: false, canModerate: false };
+  const owner: Viewer = { id: "owner-1", canReply: true, canModerate: true };
+  const contributor: Viewer = { id: "contrib-1", canReply: true, canModerate: false };
+
+  beforeEach(() => {
+    existing = [];
+    viewer = undefined;
+    posted = [];
+    deleted = [];
+    postHandler = (payload) =>
+      json(
+        {
+          data: {
+            comment: comment({
+              id: "new-reply",
+              parentId: payload.parentId ?? null,
+              visibility: payload.visibility as "public" | "private",
+              text: payload.text,
+              author: { id: "owner-1", name: "Tommy", isTripOwner: true },
+            }),
+          },
+          error: null,
+        },
+        201,
+      );
+    deleteHandler = (id) => json({ data: { id }, error: null });
+    globalThis.fetch = mockAppFetch((url, init) => {
+      if (url.endsWith("/api/entries/entry-1/comments") && init?.method === "POST") {
+        const payload = JSON.parse(String(init.body));
+        posted.push(payload);
+        return postHandler(payload);
+      }
+      if (url.endsWith("/api/entries/entry-1/comments")) {
+        return json({ data: { comments: existing, viewer }, error: null });
+      }
+      const match = url.match(/\/api\/comments\/([^/]+)$/);
+      if (match && init?.method === "DELETE") {
+        deleted.push(match[1]);
+        return deleteHandler(match[1]);
+      }
+      return json({ data: null, error: { code: "NOT_FOUND", message: "nope" } }, 404);
+    }) as typeof fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const thread = () => [
+    comment({ id: "q1", text: "Where to eat?", visibility: "private" }),
+    comment({
+      id: "a1",
+      parentId: "q1",
+      text: "At the harbour",
+      visibility: "private",
+      author: { id: "contrib-1", name: "Lena", isTripOwner: false, isContributor: true } as Comment["author"],
+    }),
+    comment({
+      id: "q2",
+      text: "Nice!",
+      author: { id: "reader-b", name: "Max", isTripOwner: false },
+    }),
+  ];
+
+  it("shows no Reply and no Delete on others' comments to a reader, but Delete on their own", async () => {
+    existing = thread();
+    viewer = reader;
+    renderComments();
+    await screen.findByText("Where to eat?");
+    expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
+    // Only q1 is the reader's own.
+    expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1);
+  });
+
+  it("shows author-side badges", async () => {
+    existing = [
+      ...thread(),
+      comment({
+        id: "o1",
+        text: "Owner note",
+        author: { id: "owner-1", name: "Tommy", isTripOwner: true },
+      }),
+    ];
+    viewer = reader;
+    renderComments();
+    await screen.findByText("Owner note");
+    expect(screen.getByText("Co-author")).toBeInTheDocument();
+    expect(screen.getByText("Trip author")).toBeInTheDocument();
+  });
+
+  it("offers Reply only on top-level comments to the author side", async () => {
+    existing = thread();
+    viewer = contributor;
+    renderComments();
+    await screen.findByText("Where to eat?");
+    // q1 and q2, not the reply a1.
+    expect(screen.getAllByRole("button", { name: "Reply" })).toHaveLength(2);
+  });
+
+  it("posts a reply with the parent's visibility and shows it under the comment", async () => {
+    existing = thread();
+    viewer = owner;
+    renderComments();
+    await screen.findByText("Where to eat?");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Reply" })[0]);
+    expect(
+      screen.getByText("Visible only to the authors, like the comment."),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Your reply"), {
+      target: { value: "Try the fish place" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+
+    // The form closes once the reply is saved; only then is the text in the list, not the textarea.
+    await waitFor(() => expect(screen.queryByLabelText("Your reply")).toBeNull());
+    const reply = screen.getByText("Try the fish place");
+    expect(posted).toEqual([
+      { text: "Try the fish place", visibility: "private", parentId: "q1" },
+    ]);
+    expect(reply.tagName).toBe("P");
+    expect(reply.closest("div.ml-6")).not.toBeNull();
+    expect(screen.queryByLabelText("Your reply")).toBeNull();
+    // The main form is untouched.
+    expect(screen.getByLabelText("Your comment")).toHaveValue("");
+  });
+
+  it("opens only one reply form at a time and can cancel it", async () => {
+    existing = thread();
+    viewer = owner;
+    renderComments();
+    await screen.findByText("Where to eat?");
+
+    const [first, second] = screen.getAllByRole("button", { name: "Reply" });
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect(screen.getAllByLabelText("Your reply")).toHaveLength(1);
+    expect(screen.getByText("Visible to everyone, like the comment.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Your reply")).toBeNull();
+  });
+
+  it("removes a comment that is gone when the reply is refused with 400, and says so", async () => {
+    existing = thread();
+    viewer = owner;
+    postHandler = () =>
+      json({ data: null, error: { code: "VALIDATION_ERROR", message: "x" } }, 400);
+    renderComments();
+    await screen.findByText("Where to eat?");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Reply" })[0]);
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Late answer" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+
+    expect(await screen.findByText("This comment no longer exists.")).toBeInTheDocument();
+    expect(screen.queryByText("Where to eat?")).toBeNull();
+    expect(screen.queryByText("At the harbour")).toBeNull();
+    expect(screen.queryByLabelText("Your reply")).toBeNull();
+    expect(screen.getByText("Nice!")).toBeInTheDocument();
+  });
+
+  it("keeps a reply form opened while another reply was still sending", async () => {
+    existing = thread();
+    viewer = owner;
+    let release: (response: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST" ? pending : realFetch(input, init)) as typeof fetch;
+    renderComments();
+    await screen.findByText("Where to eat?");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Reply" })[0]);
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "First" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    // Switch to q2 while the reply to q1 is in flight and start typing there.
+    fireEvent.click(screen.getAllByRole("button", { name: "Reply" })[1]);
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Second" } });
+
+    release(
+      json(
+        {
+          data: {
+            comment: comment({
+              id: "late-reply",
+              parentId: "q1",
+              visibility: "private",
+              text: "First",
+              author: { id: "owner-1", name: "Tommy", isTripOwner: true },
+            }),
+          },
+          error: null,
+        },
+        201,
+      ),
+    );
+
+    await screen.findByText("First");
+    expect(screen.getByLabelText("Your reply")).toHaveValue("Second");
+  });
+
+  it("asks before deleting a comment with replies and removes both", async () => {
+    existing = thread();
+    viewer = owner;
+    renderComments();
+    await screen.findByText("Where to eat?");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    const dialog = screen.getByRole("dialog", { name: "Delete comment?" });
+    expect(
+      within(dialog).getByText("The comment and its replies will be removed for everyone."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByText("Where to eat?")).toBeNull());
+    expect(screen.queryByText("At the harbour")).toBeNull();
+    expect(screen.getByText("Nice!")).toBeInTheDocument();
+    expect(deleted).toEqual(["q1"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("uses the short text for a comment without replies", async () => {
+    existing = thread();
+    viewer = owner;
+    renderComments();
+    await screen.findByText("Nice!");
+    // Buttons in order: q1, a1, q2.
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[2]);
+    expect(screen.getByText("The comment will be removed for everyone.")).toBeInTheDocument();
+  });
+
+  it("treats a 404 on delete as already gone", async () => {
+    existing = thread();
+    viewer = owner;
+    deleteHandler = () => json({ data: null, error: { code: "NOT_FOUND", message: "x" } }, 404);
+    renderComments();
+    await screen.findByText("Nice!");
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[2]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByText("Nice!")).toBeNull());
+  });
+
+  it("keeps the dialog open with an error when deleting fails", async () => {
+    existing = thread();
+    viewer = owner;
+    deleteHandler = () => json({ data: null, error: { code: "X", message: "x" } }, 500);
+    renderComments();
+    await screen.findByText("Nice!");
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[2]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(
+      await screen.findByText("The comment could not be deleted. Please try again."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText("Nice!")).toBeInTheDocument();
+  });
+
+  it("moves the focus back into the dialog after a failure so Escape still closes it", async () => {
+    existing = thread();
+    viewer = owner;
+    deleteHandler = () => json({ data: null, error: { code: "X", message: "x" } }, 500);
+    renderComments();
+    await screen.findByText("Nice!");
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[2]);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await screen.findByText("The comment could not be deleted. Please try again.");
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks to sign in again when deleting answers 401", async () => {
+    existing = thread();
+    viewer = owner;
+    deleteHandler = () =>
+      json({ data: null, error: { code: "UNAUTHORIZED", message: "x" } }, 401);
+    renderComments();
+    await screen.findByText("Nice!");
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[2]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(
+      await screen.findByText("Your session has expired. Please sign in again."),
+    ).toBeInTheDocument();
+  });
+
+  it("closes the dialog with Escape and with Cancel without deleting", async () => {
+    existing = thread();
+    viewer = owner;
+    renderComments();
+    await screen.findByText("Nice!");
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[2]);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[2]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(deleted).toEqual([]);
+  });
+
+  it("lets a contributor delete only their own reply", async () => {
+    existing = thread();
+    viewer = contributor;
+    renderComments();
+    await screen.findByText("At the harbour");
+    const buttons = screen.getAllByRole("button", { name: "Delete" });
+    expect(buttons).toHaveLength(1);
+    expect(screen.getByText("At the harbour").closest("div.ml-6")).toContainElement(buttons[0]);
+  });
+});

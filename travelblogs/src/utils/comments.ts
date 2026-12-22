@@ -20,11 +20,57 @@ export type CommentDto = {
     /** null for the env-managed creator, whose row only carries the placeholder "Default creator". */
     name: string | null;
     isTripOwner: boolean;
+    /** On the author side without owning the trip: a contributor of the trip or an administrator. */
+    isContributor: boolean;
   };
 };
 
+/** `ensureActiveAccount` is true for unknown ids; this checks that the account really exists. */
+const accountExists = async (userId: string) =>
+  userId === "creator" ||
+  Boolean(await prisma.user.findUnique({ where: { id: userId }, select: { id: true } }));
+
 /**
- * Who may read private comments besides their writer (decision D-A): the trip owner, the trip's
+ * Who may open a trip's entries and their comments: an active account that owns the trip, or that
+ * `hasTripAccess` admits (administrators, the owning creator, invited users). The single rule for
+ * /api/entries/[id]/comments, DELETE /api/comments/[id] and the share page's "Open in TravelBlogs"
+ * link. Decided from the database, never from the JWT role.
+ */
+export const canViewTripAsUser = async (
+  tripId: string,
+  tripOwnerId: string,
+  userId: string,
+) => {
+  if (!(await ensureActiveAccount(userId))) {
+    return false;
+  }
+  if (tripOwnerId === userId && (await accountExists(userId))) {
+    return true;
+  }
+  return hasTripAccess(tripId, userId);
+};
+
+/**
+ * Who may delete any comment on a trip (decision D-E): the trip owner and active administrators,
+ * by the database role. Writers may always delete their own comments; that is checked separately.
+ */
+export const canModerateComments = async (tripOwnerId: string, userId: string) => {
+  if (userId === "creator") {
+    return tripOwnerId === "creator";
+  }
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, isActive: true },
+  });
+  if (!user || user.isActive === false) {
+    return false;
+  }
+  return tripOwnerId === userId || user.role === "administrator";
+};
+
+/**
+ * Who may read private comments besides their writer (decision D-A), and also who may reply
+ * (decision 2, Story 19.3): the trip owner, the trip's
  * contributors and administrators. `canContributeToTrip` covers contributors, administrators and
  * an owner with the creator role; the explicit owner check keeps an owner whose role changed from
  * losing sight of the private questions on their own trip.
@@ -42,7 +88,12 @@ export const buildVisibleCommentsWhere = (
 ): Prisma.CommentWhereInput =>
   privileged
     ? { entryId }
-    : { entryId, OR: [{ visibility: "public" }, { authorId: userId }] };
+    : {
+        entryId,
+        // Their own comments, and the replies to them: a private question's answer is private too
+        // (it takes the parent's visibility), and the one who asked must be able to read it.
+        OR: [{ visibility: "public" }, { authorId: userId }, { parent: { authorId: userId } }],
+      };
 
 /**
  * What the public share page may show (Story 19.2): public top-level comments, and public replies
@@ -69,9 +120,6 @@ export const getShareViewerState = async (
   tripId: string,
   userId: string,
 ): Promise<Exclude<ShareViewerState, "anonymous">> => {
-  if (!(await ensureActiveAccount(userId))) {
-    return "signedIn";
-  }
   const trip = await prisma.trip.findUnique({
     where: { id: tripId },
     select: { ownerId: true },
@@ -79,18 +127,7 @@ export const getShareViewerState = async (
   if (!trip) {
     return "signedIn";
   }
-  if (trip.ownerId === userId) {
-    // `ensureActiveAccount` is true for unknown ids; the owner must still have an account.
-    const ownerExists =
-      userId === "creator" ||
-      Boolean(
-        await prisma.user.findUnique({ where: { id: userId }, select: { id: true } }),
-      );
-    if (ownerExists) {
-      return "member";
-    }
-  }
-  return (await hasTripAccess(tripId, userId)) ? "member" : "signedIn";
+  return (await canViewTripAsUser(tripId, trip.ownerId, userId)) ? "member" : "signedIn";
 };
 
 /** Never add `email` here: comment payloads may only carry id and display name. */
@@ -111,19 +148,65 @@ export const commentSelect = {
 
 type SelectedComment = Prisma.CommentGetPayload<{ select: typeof commentSelect }>;
 
+/**
+ * Ids among `authorIds` that are on the author side without owning the trip: active contributors
+ * of the trip and active administrators. One query each per request, not per comment.
+ */
+export const loadAuthorSideIds = async (
+  tripId: string,
+  authorIds: string[],
+): Promise<ReadonlySet<string>> => {
+  const unique = [...new Set(authorIds)];
+  if (unique.length === 0) {
+    return new Set();
+  }
+  const [contributors, administrators] = await Promise.all([
+    prisma.tripAccess.findMany({
+      where: { tripId, canContribute: true, userId: { in: unique }, user: { isActive: true } },
+      select: { userId: true },
+    }),
+    prisma.user.findMany({
+      where: { id: { in: unique }, role: "administrator", isActive: true },
+      select: { id: true },
+    }),
+  ]);
+  return new Set([
+    ...contributors.map((row) => row.userId),
+    ...administrators.map((row) => row.id),
+  ]);
+};
+
 export const serializeComment = (
   comment: SelectedComment,
   tripOwnerId: string,
-): CommentDto => ({
-  id: comment.id,
-  entryId: comment.entryId,
-  parentId: comment.parentId,
-  visibility: comment.visibility,
-  text: comment.text,
-  createdAt: comment.createdAt.toISOString(),
-  author: {
-    id: comment.author.id,
-    name: comment.author.id === "creator" ? null : comment.author.name,
-    isTripOwner: comment.author.id === tripOwnerId,
-  },
-});
+  authorSideIds: ReadonlySet<string>,
+): CommentDto => {
+  const isTripOwner = comment.author.id === tripOwnerId;
+  return {
+    id: comment.id,
+    entryId: comment.entryId,
+    parentId: comment.parentId,
+    visibility: comment.visibility,
+    text: comment.text,
+    createdAt: comment.createdAt.toISOString(),
+    author: {
+      id: comment.author.id,
+      name: comment.author.id === "creator" ? null : comment.author.name,
+      isTripOwner,
+      isContributor: !isTripOwner && authorSideIds.has(comment.author.id),
+    },
+  };
+};
+
+/** Serializes a batch of comments of one trip, loading the author-side ids once. */
+export const serializeComments = async (
+  comments: SelectedComment[],
+  tripId: string,
+  tripOwnerId: string,
+): Promise<CommentDto[]> => {
+  const authorSideIds = await loadAuthorSideIds(
+    tripId,
+    comments.map((comment) => comment.author.id),
+  );
+  return comments.map((comment) => serializeComment(comment, tripOwnerId, authorSideIds));
+};
