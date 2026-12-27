@@ -215,7 +215,18 @@ const EntryReader = ({
       return false;
     }
   }, [tiptapContent]);
+  // Videos besides a video hero, which already plays in place.
+  const heroVideoItems = useMemo(
+    () =>
+      viewerImages.filter(
+        (item) =>
+          item.mediaType === "video" &&
+          !(heroIsVideo && heroMedia && item.url === heroMedia.url),
+      ),
+    [heroIsVideo, heroMedia, viewerImages],
+  );
   const [viewerIndex, setViewerIndex] = useState(0);
+  const [viewerSource, setViewerSource] = useState<"all" | "videos">("all");
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const [viewerMode, setViewerMode] = useState<"viewer" | "slideshow">(
     "viewer",
@@ -247,6 +258,7 @@ const EntryReader = ({
       }
       const index = viewerImages.findIndex((image) => image.url === url);
       setViewerIndex(index >= 0 ? index : 0);
+      setViewerSource("all");
       setViewerMode("viewer");
       setIsViewerOpen(true);
     },
@@ -258,9 +270,20 @@ const EntryReader = ({
       return;
     }
     setViewerIndex(0);
+    setViewerSource("all");
     setViewerMode("slideshow");
     setIsViewerOpen(true);
   }, [viewerImages.length]);
+
+  const openHeroVideos = useCallback(() => {
+    if (heroVideoItems.length === 0) {
+      return;
+    }
+    setViewerIndex(0);
+    setViewerSource("videos");
+    setViewerMode("viewer");
+    setIsViewerOpen(true);
+  }, [heroVideoItems.length]);
 
   const closeViewer = useCallback(() => {
     setIsViewerOpen(false);
@@ -376,6 +399,32 @@ const EntryReader = ({
                   {t("entries.noMediaAvailable")}
                 </div>
               )}
+
+              {heroVideoItems.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={openHeroVideos}
+                  data-testid="hero-video-lens"
+                  className="group absolute left-4 top-4 z-30 inline-flex items-center gap-3 rounded-full bg-black/55 py-1.5 pl-1.5 pr-4 text-sm font-semibold text-white shadow-lg ring-1 ring-white/40 backdrop-blur-sm transition hover:bg-black/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:left-6 sm:top-6"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#1F6F78] shadow-inner ring-2 ring-white/60 transition group-hover:scale-105"
+                  >
+                    <svg viewBox="0 0 24 24" className="ml-0.5 h-5 w-5" fill="currentColor">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  </span>
+                  <span>
+                    {heroVideoItems.length === 1
+                      ? t("entries.watchVideo")
+                      : t("entries.watchVideos").replace(
+                          "{{count}}",
+                          String(heroVideoItems.length),
+                        )}
+                  </span>
+                </button>
+              ) : null}
 
               {/* Map Overlay - Lower Right (Desktop Only) */}
               {entry.location ? (
@@ -558,7 +607,7 @@ const EntryReader = ({
         </nav>
 
         <FullScreenPhotoViewer
-          images={viewerImages}
+          images={viewerSource === "videos" ? heroVideoItems : viewerImages}
           initialIndex={viewerIndex}
           isOpen={isViewerOpen}
           onClose={closeViewer}

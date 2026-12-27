@@ -1661,4 +1661,62 @@ describe("EntryReader", () => {
       expect(screen.getByText("comments-here")).toBeInTheDocument();
     });
   });
+  describe("hero video lens", () => {
+    const renderWithMedia = (
+      media: { id: string; url: string; alt: string }[],
+    ) =>
+      render(
+        <LocaleProvider>
+          <EntryReader
+            entry={{
+              id: "entry-video",
+              title: "Lake Taupo",
+              body: "Boat trip.",
+              createdAt: "2025-05-04T00:00:00.000Z",
+              tags: [],
+              media: media.map((item) => ({ ...item, width: 1600, height: 1000 })),
+            }}
+          />
+        </LocaleProvider>,
+      );
+
+    it("offers the entry's videos on the hero image and opens only them", async () => {
+      renderWithMedia([
+        { id: "m1", url: "/uploads/trips/hero.jpg", alt: "Hero" },
+        { id: "m2", url: "/uploads/trips/photo.jpg", alt: "Photo" },
+        { id: "m3", url: "/uploads/trips/clip-1.mp4", alt: "Clip one" },
+        { id: "m4", url: "/uploads/trips/clip-2.mov", alt: "Clip two" },
+      ]);
+
+      const lens = screen.getByRole("button", { name: /watch 2 videos/i });
+      fireEvent.click(lens);
+
+      const dialog = await screen.findByRole("dialog", { name: /photo viewer/i });
+      const video = dialog.querySelector("video");
+      expect(video?.getAttribute("src")).toBe("/uploads/trips/clip-1.mp4");
+      // Opening the full media list would start at the hero photo instead.
+      expect(dialog.querySelector('img[src*="hero.jpg"]')).toBeNull();
+    });
+
+    it("uses the singular label for one video", () => {
+      renderWithMedia([
+        { id: "m1", url: "/uploads/trips/hero.jpg", alt: "Hero" },
+        { id: "m2", url: "/uploads/trips/clip.mp4", alt: "Clip" },
+      ]);
+      expect(screen.getByRole("button", { name: "Watch video" })).toBeInTheDocument();
+    });
+
+    it("is hidden when the entry has no videos", () => {
+      renderWithMedia([{ id: "m1", url: "/uploads/trips/hero.jpg", alt: "Hero" }]);
+      expect(screen.queryByTestId("hero-video-lens")).toBeNull();
+    });
+
+    it("does not count a video hero, which already plays in place", () => {
+      renderWithMedia([
+        { id: "m1", url: "/uploads/trips/hero.mp4", alt: "Hero clip" },
+        { id: "m2", url: "/uploads/trips/photo.jpg", alt: "Photo" },
+      ]);
+      expect(screen.queryByTestId("hero-video-lens")).toBeNull();
+    });
+  });
 });

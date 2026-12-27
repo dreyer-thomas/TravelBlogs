@@ -86,59 +86,97 @@ export const createEntryPreviewUrl = (file: File) => {
   return URL.createObjectURL(file);
 };
 
-export const uploadEntryMedia = async (
+// Uploads go through the API route with XMLHttpRequest because only XHR
+// reports upload progress (`fetch`, and therefore Server Actions, do not).
+// Large bodies pass the proxy thanks to `proxyClientMaxBodySize` in next.config.
+export const uploadEntryMedia = (
   file: File,
   options: UploadOptions = {},
 ): Promise<UploadedMedia> => {
   const translate = options.translate;
-
-  // Dynamically import the Server Action only when needed
-  // This prevents the import from being bundled with client components
-  const { uploadMediaAction } = await import("../actions/upload-media");
-
-  try {
-    // Report progress at start (Server Actions don't support real-time progress)
-    options.onProgress?.(0);
-
+  return new Promise<UploadedMedia>((resolve, reject) => {
+    const request = new XMLHttpRequest();
     const formData = new FormData();
     formData.append(COVER_IMAGE_FIELD_NAME, file);
 
-    const result = await uploadMediaAction(formData);
+    request.open("POST", "/api/media/upload");
+    request.responseType = "json";
 
-    if (result.data?.url) {
-      // Report progress at completion
-      options.onProgress?.(100);
+    options.onProgress?.(0);
+    if (request.upload && options.onProgress) {
+      request.upload.onprogress = (event) => {
+        if (!event.lengthComputable || event.total <= 0) {
+          return;
+        }
+        // Hold at 99 % until the server has stored the file and answered.
+        const percent = Math.min(
+          99,
+          Math.round((event.loaded / event.total) * 100),
+        );
+        options.onProgress?.(percent);
+      };
+    }
 
-      const responseMediaType =
-        result.data.mediaType === "video" || result.data.mediaType === "image"
-          ? result.data.mediaType
+    request.onerror = () => {
+      reject(
+        new Error(
+          translate
+            ? translate("entries.mediaUploadError")
+            : "Unable to upload media file.",
+        ),
+      );
+    };
+
+    request.onabort = () => {
+      reject(
+        new Error(
+          translate
+            ? translate("entries.mediaUploadCancelled")
+            : "Media upload was cancelled.",
+        ),
+      );
+    };
+
+    request.onload = () => {
+      const response =
+        typeof request.response === "object" && request.response
+          ? request.response
           : null;
-      const mediaType =
-        responseMediaType ?? (isVideoMimeType(file.type) ? "video" : "image");
 
-      return { url: result.data.url, mediaType };
-    }
+      if (request.status >= 200 && request.status < 300 && response?.data?.url) {
+        options.onProgress?.(100);
+        const responseMediaType =
+          response.data.mediaType === "video" ||
+          response.data.mediaType === "image"
+            ? (response.data.mediaType as "video" | "image")
+            : null;
+        resolve({
+          url: response.data.url as string,
+          mediaType:
+            responseMediaType ??
+            (isVideoMimeType(file.type) ? "video" : "image"),
+        });
+        return;
+      }
 
-    const message =
-      result.error?.code === "HEIC_UNSUPPORTED"
-        ? translate
-          ? translate("entries.heicUnsupportedError")
-          : "HEIC/HEIF images are not supported on this server yet."
-        : resolveI18nMessage(result.error?.message, translate) ??
-          (translate
-            ? translate("entries.mediaUploadRetryError")
-            : "Unable to upload media file. Please try again.");
-    throw new Error(message);
-  } catch (error) {
-    if (error instanceof Error) {
-      throw error;
-    }
-    throw new Error(
-      translate
-        ? translate("entries.mediaUploadError")
-        : "Unable to upload media file.",
-    );
-  }
+      const message =
+        response?.error?.code === "HEIC_UNSUPPORTED"
+          ? translate
+            ? translate("entries.heicUnsupportedError")
+            : "HEIC/HEIF images are not supported on this server yet."
+          : request.status === 413
+            ? translate
+              ? translate("entries.videoSizeError")
+              : "Video must be 100MB or less."
+            : resolveI18nMessage(response?.error?.message, translate) ??
+              (translate
+                ? translate("entries.mediaUploadRetryError")
+                : "Unable to upload media file. Please try again.");
+      reject(new Error(message));
+    };
+
+    request.send(formData);
+  });
 };
 
 export const uploadEntryMediaBatch = async (
