@@ -50,9 +50,26 @@ export const parseExifDateTime = (
   return Number.isFinite(ms) ? ms : null;
 };
 
+// EXIF sits at the start of JPEG/HEIC files; 512 KB covers it with room to spare.
+const PHOTO_HEAD_BYTES = 512 * 1024;
+
+const readFileHead = async (filePath: string, bytes: number) => {
+  const handle = await fs.open(filePath, "r");
+  try {
+    const buffer = Buffer.alloc(bytes);
+    const { bytesRead } = await handle.read(buffer, 0, bytes, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+};
+
 const readPhotoTime = async (filePath: string): Promise<number | null> => {
+  // Pass bytes, not the path: exifr loads `fs` through a dynamic require for paths, which fails
+  // inside the bundled Next.js server and silently yields no tags (as in image-gps.ts).
+  const head = await readFileHead(filePath, PHOTO_HEAD_BYTES);
   const exifr = await import("exifr");
-  const tags = await exifr.parse(filePath, {
+  const tags = await exifr.parse(head, {
     pick: ["DateTimeOriginal", "OffsetTimeOriginal", "CreateDate", "OffsetTime"],
     reviveValues: false,
   });
@@ -128,8 +145,13 @@ export const getMediaCaptureTime = async (url: string): Promise<number | null> =
         ? await readVideoTime(filePath)
         : await readPhotoTime(filePath);
     return remember(url, value);
-  } catch {
+  } catch (error) {
     // Missing or unreadable file: remember nothing, it may appear later (e.g. a NAS remount).
+    console.warn(
+      "media-capture-time: could not read",
+      url,
+      error instanceof Error ? error.message : String(error),
+    );
     return null;
   }
 };
