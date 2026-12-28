@@ -19,6 +19,7 @@ import { canContributeToTrip, hasTripAccess } from "../../../../utils/trip-acces
 import { ensureActiveAccount } from "../../../../utils/roles";
 import { reverseGeocode } from "../../../../utils/reverse-geocode";
 import { fetchHistoricalWeather } from "../../../../utils/fetch-weather";
+import { sortMediaByCaptureTime } from "../../../../utils/media-capture-time";
 
 export const runtime = "nodejs";
 
@@ -264,7 +265,8 @@ export const GET = async (
           text: entry.text,
           createdAt: entry.createdAt.toISOString(),
           updatedAt: entry.updatedAt.toISOString(),
-          media: entry.media.map(
+          // Capture order, so gallery and slideshow follow the trip (save order is arbitrary).
+          media: (await sortMediaByCaptureTime(entry.media)).map(
             (item: { id: string; url: string; createdAt: Date }) => ({
             id: item.id,
             url: item.url,

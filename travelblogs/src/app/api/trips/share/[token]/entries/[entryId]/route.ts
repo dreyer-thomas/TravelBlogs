@@ -3,6 +3,7 @@ import { unstable_noStore as noStore } from "next/cache";
 
 import { prisma } from "../../../../../../../utils/db";
 import { sortTagNames } from "../../../../../../../utils/tag-sort";
+import { sortMediaByCaptureTime } from "../../../../../../../utils/media-capture-time";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -141,7 +142,8 @@ export const GET = async (
           weatherCondition: entry.weatherCondition ?? null,
           weatherTemperature: entry.weatherTemperature ?? null,
           weatherIconCode: entry.weatherIconCode ?? null,
-          media: entry.media.map((item) => ({
+          // Capture order, so gallery and slideshow follow the trip (save order is arbitrary).
+          media: (await sortMediaByCaptureTime(entry.media)).map((item) => ({
             id: item.id,
             url: item.url,
             createdAt: item.createdAt.toISOString(),
