@@ -11,7 +11,6 @@ import {
   DEFAULT_INLINE_ALT,
   extractInlineImageUrls,
   findInlineImageAlt,
-  getPhotoTimestamp,
   parseEntryContent,
 } from "../../utils/entry-content";
 import {
@@ -226,11 +225,9 @@ const EntryDetail = ({
       }
     });
 
-    return Array.from(items.values()).sort((left, right) => {
-      const leftTimestamp = getPhotoTimestamp(left.url, left.createdAt);
-      const rightTimestamp = getPhotoTimestamp(right.url, right.createdAt);
-      return leftTimestamp - rightTimestamp;
-    });
+    // The server already orders entry.media by capture time; the upload time in the file name
+    // would scramble photos uploaded in parallel. Inline-only images follow at the end.
+    return Array.from(items.values());
   }, [entry, inlineImageUrls]);
   const viewerImages = useMemo(() => {
     if (!entry) {

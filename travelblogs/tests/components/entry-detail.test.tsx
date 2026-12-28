@@ -388,10 +388,12 @@ describe("EntryDetail", () => {
 
     fireEvent.click(openButtons[0]);
 
+    // The inline image opens; entry media come first (server capture order), inline-only after,
+    // so the previous item is the entry photo.
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByAltText("Neon sign")).toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(within(dialog).getByAltText("Entry photo")).toBeInTheDocument();
     expect(
       within(dialog).queryByAltText("Neon sign"),
@@ -399,6 +401,36 @@ describe("EntryDetail", () => {
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the server's media order instead of the upload time in the file name", async () => {
+    renderWithProvider(
+      <EntryDetail
+        entry={{
+          id: "entry-order",
+          tripId: "trip-1",
+          title: "Order",
+          coverImageUrl: null,
+          text: "",
+          createdAt: "2025-05-03T00:00:00.000Z",
+          updatedAt: "2025-05-03T00:00:00.000Z",
+          media: [
+            { id: "m-late-upload", url: "/uploads/trips/photo-1700000900-a.jpg", createdAt: "2025-05-03T00:00:00.000Z" },
+            { id: "m-early-upload", url: "/uploads/trips/photo-1700000100-b.jpg", createdAt: "2025-05-03T00:00:00.000Z" },
+          ],
+        }}
+        canEdit
+        canDelete
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /open photo 1/i }));
+    const dialog = await screen.findByRole("dialog");
+    const shown = within(dialog)
+      .getAllByRole("img")
+      .map((img) => img.getAttribute("src") ?? "");
+    expect(shown.some((src) => src.includes("photo-1700000900-a.jpg"))).toBe(true);
+    expect(shown.some((src) => src.includes("photo-1700000100-b.jpg"))).toBe(false);
   });
 
   it("opens the viewer from the media grid at the correct index", async () => {
@@ -426,7 +458,7 @@ describe("EntryDetail", () => {
     );
 
     const mediaButton = await screen.findByRole("button", {
-      name: /open photo 2/i,
+      name: /open photo 1/i,
     });
 
     fireEvent.click(mediaButton);

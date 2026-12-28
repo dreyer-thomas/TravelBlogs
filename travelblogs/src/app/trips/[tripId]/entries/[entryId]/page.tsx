@@ -7,6 +7,7 @@ import { prisma } from "../../../../../utils/db";
 import EntryDetail from "../../../../../components/entries/entry-detail";
 import { canContributeToTrip, hasTripAccess } from "../../../../../utils/trip-access";
 import type { EntryLocation } from "../../../../../utils/entry-location";
+import { sortMediaByCaptureTime } from "../../../../../utils/media-capture-time";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +120,8 @@ const EntryDetailPage = async ({ params }: EntryDetailPageProps) => {
     text: entry.text,
     createdAt: entry.createdAt.toISOString(),
     updatedAt: entry.updatedAt.toISOString(),
-    media: entry.media.map((item) => ({
+    // Capture order (EXIF / video header); EntryDetail keeps this order.
+    media: (await sortMediaByCaptureTime(entry.media)).map((item) => ({
       id: item.id,
       url: item.url,
       createdAt: item.createdAt.toISOString(),
