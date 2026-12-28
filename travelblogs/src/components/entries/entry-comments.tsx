@@ -299,6 +299,9 @@ const EntryComments = ({ entryId }: EntryCommentsProps) => {
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EntryComment | null>(null);
   const [listNotice, setListNotice] = useState<string | null>(null);
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const composeButtonRef = useRef<HTMLButtonElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   // State updates land on the next render; the ref closes the window for a second submit in the
   // same tick (double click, Enter + click).
   const sendingRef = useRef(false);
@@ -335,6 +338,31 @@ const EntryComments = ({ entryId }: EntryCommentsProps) => {
 
   const trimmedLength = text.trim().length;
 
+  const openComposer = () => {
+    setFormError(null);
+    setIsComposerOpen(true);
+  };
+
+  // The draft (text and visibility) stays in state, so closing the window never loses it.
+  const closeComposer = () => {
+    setIsComposerOpen(false);
+    // After the dialog unmounts; the button is rendered again only while the list is ready.
+    window.setTimeout(() => composeButtonRef.current?.focus(), 0);
+  };
+
+  useEffect(() => {
+    if (isComposerOpen) {
+      textareaRef.current?.focus();
+    }
+  }, [isComposerOpen]);
+
+  const handleComposerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && !sendingRef.current) {
+      event.stopPropagation();
+      closeComposer();
+    }
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sendingRef.current) {
@@ -362,6 +390,7 @@ const EntryComments = ({ entryId }: EntryCommentsProps) => {
       setComments((current) => [...current, body.data.comment as EntryComment]);
       setText("");
       setVisibility("public");
+      closeComposer();
     } catch {
       setFormError("generic");
     } finally {
@@ -477,75 +506,165 @@ const EntryComments = ({ entryId }: EntryCommentsProps) => {
         {/* Only once the list is loaded: a late GET would overwrite a fresh comment, and after a
             load error a posted comment would stay hidden and invite a duplicate post. */}
         {loadState === "ready" ? (
-          <form onSubmit={handleSubmit} className="space-y-3" noValidate>
-            <label htmlFor={`${formId}-text`} className="block text-sm font-semibold text-[#2D2A26]">
-              {t("comments.label")}
-            </label>
-            <textarea
-              id={`${formId}-text`}
-              value={text}
-              onChange={(event) => {
-                setText(event.target.value);
-                setFormError(null);
-              }}
-              maxLength={commentTextMaxLength}
-              rows={4}
-              placeholder={t("comments.placeholder")}
-              className={textareaClass}
-            />
-            <p className="text-right text-xs text-[#6B635B]">
-              {formatCount(t("comments.characterCount"), text.length)}
-            </p>
-
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-semibold text-[#2D2A26]">
-                {t("comments.visibilityLabel")}
-              </legend>
-              {(
-                [
-                  ["public", "comments.visibilityPublic", "comments.visibilityPublicHint"],
-                  ["private", "comments.visibilityPrivate", "comments.visibilityPrivateHint"],
-                ] as const
-              ).map(([value, labelKey, hintKey]) => (
-                <div key={value} className="flex items-start gap-2">
-                  <input
-                    type="radio"
-                    id={`${formId}-${value}`}
-                    name={`${formId}-visibility`}
-                    value={value}
-                    checked={visibility === value}
-                    onChange={() => setVisibility(value)}
-                    aria-describedby={`${formId}-${value}-hint`}
-                    className="mt-1 accent-[#1F6F78]"
-                  />
-                  <div>
-                    <label htmlFor={`${formId}-${value}`} className="text-sm text-[#2D2A26]">
-                      {t(labelKey)}
-                    </label>
-                    <p id={`${formId}-${value}-hint`} className="text-xs text-[#6B635B]">
-                      {t(hintKey)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </fieldset>
-
-            {errorMessage ? (
-              <p role="alert" className="text-sm text-[#B34A3C]">
-                {errorMessage}
-              </p>
-            ) : null}
-
+          <div>
             <button
-              type="submit"
-              disabled={isSending || trimmedLength === 0}
-              className={primaryButtonClass}
+              ref={composeButtonRef}
+              type="button"
+              onClick={openComposer}
+              aria-haspopup="dialog"
+              className={`${primaryButtonClass} inline-flex items-center gap-2`}
             >
-              {isSending ? t("comments.sending") : t("comments.submit")}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+              {t("comments.compose")}
             </button>
-          </form>
+            {trimmedLength > 0 && !isComposerOpen ? (
+              <p className="mt-2 text-xs text-[#6B635B]">{t("comments.draftKept")}</p>
+            ) : null}
+          </div>
         ) : null}
       </div>
+
+      {isComposerOpen && loadState === "ready" ? (
+        <div
+          className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/40 px-4 pb-4 sm:items-center sm:pb-0"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !sendingRef.current) {
+              closeComposer();
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${formId}-dialog-title`}
+            onKeyDown={handleComposerKeyDown}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              <div className="flex items-start justify-between gap-4">
+                <h3
+                  id={`${formId}-dialog-title`}
+                  className="text-lg font-semibold text-[#2D2A26]"
+                >
+                  {t("comments.compose")}
+                </h3>
+                <button
+                  type="button"
+                  onClick={closeComposer}
+                  disabled={isSending}
+                  aria-label={t("comments.composeClose")}
+                  className="-mr-2 -mt-1 rounded-full p-2 text-[#6B635B] transition hover:bg-black/5 disabled:opacity-50"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor={`${formId}-text`}
+                  className="block text-sm font-semibold text-[#2D2A26]"
+                >
+                  {t("comments.label")}
+                </label>
+                <textarea
+                  ref={textareaRef}
+                  id={`${formId}-text`}
+                  value={text}
+                  onChange={(event) => {
+                    setText(event.target.value);
+                    setFormError(null);
+                  }}
+                  maxLength={commentTextMaxLength}
+                  rows={5}
+                  placeholder={t("comments.placeholder")}
+                  className={textareaClass}
+                />
+                <p className="text-right text-xs text-[#6B635B]">
+                  {formatCount(t("comments.characterCount"), text.length)}
+                </p>
+              </div>
+
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold text-[#2D2A26]">
+                  {t("comments.visibilityLabel")}
+                </legend>
+                {(
+                  [
+                    ["public", "comments.visibilityPublic", "comments.visibilityPublicHint"],
+                    ["private", "comments.visibilityPrivate", "comments.visibilityPrivateHint"],
+                  ] as const
+                ).map(([value, labelKey, hintKey]) => (
+                  <div key={value} className="flex items-start gap-2">
+                    <input
+                      type="radio"
+                      id={`${formId}-${value}`}
+                      name={`${formId}-visibility`}
+                      value={value}
+                      checked={visibility === value}
+                      onChange={() => setVisibility(value)}
+                      aria-describedby={`${formId}-${value}-hint`}
+                      className="mt-1 accent-[#1F6F78]"
+                    />
+                    <div>
+                      <label htmlFor={`${formId}-${value}`} className="text-sm text-[#2D2A26]">
+                        {t(labelKey)}
+                      </label>
+                      <p id={`${formId}-${value}-hint`} className="text-xs text-[#6B635B]">
+                        {t(hintKey)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </fieldset>
+
+              {errorMessage ? (
+                <p role="alert" className="text-sm text-[#B34A3C]">
+                  {errorMessage}
+                </p>
+              ) : null}
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeComposer}
+                  disabled={isSending}
+                  className={secondaryButtonClass}
+                >
+                  {t("comments.composeCancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSending || trimmedLength === 0}
+                  className={primaryButtonClass}
+                >
+                  {isSending ? t("comments.sending") : t("comments.submit")}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
 
       {deleteTarget ? (
         <DeleteCommentDialog

@@ -33,6 +33,9 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   });
 
+const openComposer = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Write a comment" }));
+
 const renderComments = () =>
   render(
     <LocaleProvider initialLocale="en">
@@ -124,8 +127,11 @@ describe("EntryComments", () => {
     renderComments();
     await screen.findByText("No comments yet.");
 
-    const textarea = screen.getByLabelText("Your comment");
-    const submit = screen.getByRole("button", { name: "Post comment" });
+    openComposer();
+    const dialog = screen.getByRole("dialog", { name: "Write a comment" });
+    const textarea = within(dialog).getByLabelText("Your comment");
+    expect(textarea).toHaveFocus();
+    const submit = within(dialog).getByRole("button", { name: "Post comment" });
     expect(submit).toBeDisabled();
     expect(screen.getByLabelText("Everyone")).toBeChecked();
 
@@ -134,9 +140,13 @@ describe("EntryComments", () => {
     expect(screen.getByText("10 / 2000")).toBeInTheDocument();
     fireEvent.click(submit);
 
-    expect(await screen.findByText("Nice place")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Nice place")).toBeInTheDocument();
     expect(sent).toEqual({ text: "Nice place", visibility: "private" });
-    expect(textarea).toHaveValue("");
+    // The window closes after posting; reopened, it starts fresh.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openComposer();
+    expect(screen.getByLabelText("Your comment")).toHaveValue("");
     expect(screen.getByLabelText("Everyone")).toBeChecked();
   });
 
@@ -155,6 +165,7 @@ describe("EntryComments", () => {
     renderComments();
     await screen.findByText("No comments yet.");
 
+    openComposer();
     const textarea = screen.getByLabelText("Your comment");
     const tooLong = "a".repeat(2001);
     fireEvent.change(textarea, { target: { value: tooLong } });
@@ -170,6 +181,7 @@ describe("EntryComments", () => {
     renderComments();
     await screen.findByText("No comments yet.");
 
+    openComposer();
     const textarea = screen.getByLabelText("Your comment");
     fireEvent.change(textarea, { target: { value: "Hello there" } });
     fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
@@ -189,6 +201,7 @@ describe("EntryComments", () => {
       expect(screen.getByText("Comments could not be loaded.")).toBeInTheDocument(),
     );
     expect(screen.queryByLabelText("Your comment")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Write a comment" })).toBeNull();
   });
 
   it("shows no form while the list is still loading", () => {
@@ -196,6 +209,7 @@ describe("EntryComments", () => {
     renderComments();
     expect(screen.getByText("Loading comments...")).toBeInTheDocument();
     expect(screen.queryByLabelText("Your comment")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Write a comment" })).toBeNull();
   });
 
   it.each([
@@ -207,6 +221,7 @@ describe("EntryComments", () => {
     renderComments();
     await screen.findByText("No comments yet.");
 
+    openComposer();
     const textarea = screen.getByLabelText("Your comment");
     fireEvent.change(textarea, { target: { value: "Still here" } });
     fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
@@ -224,6 +239,7 @@ describe("EntryComments", () => {
     renderComments();
     await screen.findByText("No comments yet.");
 
+    openComposer();
     fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Once" } });
     const form = screen.getByRole("button", { name: "Post comment" }).closest("form")!;
     // Both submits inside one act(): React cannot re-render in between, as with a real double
@@ -233,13 +249,49 @@ describe("EntryComments", () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
 
-    expect(await screen.findByText("Once")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Once")).toBeInTheDocument();
     expect(posts).toBe(1);
+  });
+
+  it("shows only a button below the list and keeps the draft when the window is closed", async () => {
+    renderComments();
+    await screen.findByText("No comments yet.");
+    expect(screen.queryByLabelText("Your comment")).toBeNull();
+
+    openComposer();
+    fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Half written" } });
+    fireEvent.click(screen.getByLabelText("Only the authors"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Your draft is still here.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Write a comment" })).toHaveFocus(),
+    );
+
+    openComposer();
+    expect(screen.getByLabelText("Your comment")).toHaveValue("Half written");
+    expect(screen.getByLabelText("Only the authors")).toBeChecked();
+  });
+
+  it("closes the window with Escape and the close button", async () => {
+    renderComments();
+    await screen.findByText("No comments yet.");
+
+    openComposer();
+    fireEvent.keyDown(screen.getByLabelText("Your comment"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    openComposer();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("names the administrators in the private-visibility hint", async () => {
     renderComments();
     await screen.findByText("No comments yet.");
+    openComposer();
     expect(
       screen.getByText("Only you, the trip author, the co-authors and the administrators."),
     ).toBeInTheDocument();
@@ -379,8 +431,8 @@ describe("EntryComments replies and deletion (Story 19.3)", () => {
     expect(reply.tagName).toBe("P");
     expect(reply.closest("div.ml-6")).not.toBeNull();
     expect(screen.queryByLabelText("Your reply")).toBeNull();
-    // The main form is untouched.
-    expect(screen.getByLabelText("Your comment")).toHaveValue("");
+    // The comment window stays closed.
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens only one reply form at a time and can cancel it", async () => {

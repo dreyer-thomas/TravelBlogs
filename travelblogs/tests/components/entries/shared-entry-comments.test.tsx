@@ -168,7 +168,8 @@ describe("SharedEntryComments", () => {
     expect(await screen.findByText("Member view")).toBeInTheDocument();
     expect(requestedUrls).toContain("/api/entries/entry-1/comments");
     expect(requestedUrls).not.toContain("/api/trips/share/tok-1/entries/entry-1/comments");
-    expect(container.querySelector("textarea")).not.toBeNull();
+    expect(await screen.findByRole("button", { name: "Write a comment" })).toBeInTheDocument();
+    expect(container.querySelector("textarea")).toBeNull();
     expect(screen.queryByRole("link", { name: "Open in TravelBlogs to comment" })).toBeNull();
     expect(screen.queryByText("Sign in or create an account to comment.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Join this trip" })).toBeNull();
