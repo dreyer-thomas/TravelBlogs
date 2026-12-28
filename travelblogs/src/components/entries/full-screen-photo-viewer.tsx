@@ -3,7 +3,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent, TouchEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import { useTranslation } from "../../utils/use-translation";
 import { getMediaTypeFromUrl, shouldOptimizeImageUrl } from "../../utils/media";
 
@@ -39,6 +39,22 @@ const clampIndex = (index: number, length: number) => {
 };
 
 const isOptimizedImage = (url: string) => shouldOptimizeImageUrl(url);
+
+/**
+ * The exact src/srcSet/sizes the slideshow's <Image fill sizes="100vw"> will request, so preloading
+ * warms the same (optimized) file the browser later displays instead of the original upload.
+ */
+const getSlideshowImageSources = (url: string) => {
+  const { props } = getImageProps({
+    src: url,
+    alt: "",
+    fill: true,
+    sizes: "100vw",
+    unoptimized: !isOptimizedImage(url),
+  });
+  // Same order as next/image: src last, so Safari does not fetch src before seeing srcSet.
+  return { sizes: props.sizes, srcSet: props.srcSet, src: props.src };
+};
 const SEEK_SECONDS = 5;
 
 const getTouchDistance = (touches: TouchListLike) => {
@@ -804,7 +820,7 @@ const FullScreenPhotoViewer = ({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={`preload-${url}-${index}`}
-              src={url}
+              {...getSlideshowImageSources(url)}
               alt=""
               width={1}
               height={1}

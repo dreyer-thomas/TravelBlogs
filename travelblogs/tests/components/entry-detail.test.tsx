@@ -50,6 +50,14 @@ vi.mock("leaflet", () => ({
 }));
 
 vi.mock("next/image", () => ({
+  // Mirrors next/image's optimized URLs closely enough to tell them from the raw upload URL.
+  getImageProps: ({ src, sizes }: { src: string; sizes?: string }) => ({
+    props: {
+      src: `/_next/image?url=${encodeURIComponent(src)}&w=3840&q=75`,
+      srcSet: `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75 640w`,
+      sizes,
+    },
+  }),
   default: (props: ImgHTMLAttributes<HTMLImageElement>) => {
     const { fill, priority, unoptimized, ...rest } = props;
     return (

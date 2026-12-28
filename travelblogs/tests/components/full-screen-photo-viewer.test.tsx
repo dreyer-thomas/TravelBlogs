@@ -8,6 +8,14 @@ import FullScreenPhotoViewer from "../../src/components/entries/full-screen-phot
 import { LocaleProvider } from "../../src/utils/locale-context";
 
 vi.mock("next/image", () => ({
+  // Mirrors next/image's optimized URLs closely enough to tell them from the raw upload URL.
+  getImageProps: ({ src, sizes }: { src: string; sizes?: string }) => ({
+    props: {
+      src: `/_next/image?url=${encodeURIComponent(src)}&w=3840&q=75`,
+      srcSet: `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75 640w`,
+      sizes,
+    },
+  }),
   default: (props: ImgHTMLAttributes<HTMLImageElement>) => {
     const { fill, priority, unoptimized, ...rest } = props;
     return (
@@ -590,6 +598,31 @@ describe("FullScreenPhotoViewer", () => {
 
       // Verify loading indicator appears
       expect(screen.getByRole("status")).toBeInTheDocument();
+    });
+
+    it("preloads the same optimized sources the slideshow displays", async () => {
+      render(
+        <LocaleProvider>
+          <FullScreenPhotoViewer
+            images={images}
+            initialIndex={0}
+            isOpen
+            onClose={vi.fn()}
+            mode="slideshow"
+          />
+        </LocaleProvider>,
+      );
+
+      await act(async () => {});
+
+      const preloads = getPreloadImages();
+      expect(preloads.length).toBeGreaterThan(0);
+      preloads.forEach((img) => {
+        // The raw upload URL would warm a different file than <Image> requests.
+        expect(img.getAttribute("src")).toMatch(/^\/_next\/image\?url=/);
+        expect(img.getAttribute("srcset")).toMatch(/^\/_next\/image\?url=.* 640w$/);
+        expect(img.getAttribute("sizes")).toBe("100vw");
+      });
     });
 
     it("displays loading progress during preload", async () => {
